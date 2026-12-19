@@ -1,50 +1,186 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Search, 
-  Filter, 
-  MapPin, 
-  Sliders, 
-  GraduationCap, 
-  DollarSign, 
-  Building, 
-  CheckCircle2, 
-  Sparkles,
-  ArrowUpDown,
-  RotateCcw
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Search,
+  Filter,
+  RotateCcw,
+  Plus,
+  Loader2,
+  X
 } from 'lucide-react';
-import { useUniSathi } from '../context/UniSathiContext.tsx';
-import { UniversityCard } from './UniversityCard.tsx';
-import { filterUniversities, formatCurrency } from '../utils/matching.ts';
-import { University } from '../types/index.ts';
+import { useUniKhoj } from '../context/UniKhojContext.tsx';
+import { GLOBAL_TAB_RESET_EVENT } from '../utils/navigationReset.ts';
+import { UniversityNumberRow } from './UniversityNumberRow.tsx';
+import { UpcomingDestinationsGrid } from './UpcomingDestinationsGrid.tsx';
+import {
+  filterUniversities,
+  sortUniversitiesGlobal,
+  getFeaturedTopUniversities,
+  type FeaturedUniversityFilterMode,
+  type GlobalUniversitySortOption
+} from '../utils/matching.ts';
+import {
+  GLOBAL_STUDY_DESTINATIONS,
+  formatLatestMonthYear,
+  formatAvailableUniversitiesLabel,
+  filterUpcomingDestinations,
+  prioritizeActiveAndUpcomingUniversities,
+  type DirectoryStatusFilter
+} from '../utils/universityDirectoryFilters.ts';
+import type { University } from '../types/index.ts';
+import { UniversityNumberRowSkeleton } from './loading/UniversityNumberRowSkeleton.tsx';
+import { EmptyState } from './loading/EmptyState.tsx';
+import { ErrorState } from './loading/ErrorState.tsx';
+import { NepalExamGuidanceRoadmap } from './NepalExamGuidanceRoadmap.tsx';
+
+const UniversityEditModal = lazy(() =>
+  import('./admin/modals/UniversityEditModal.tsx').then((m) => ({ default: m.UniversityEditModal }))
+);
 
 interface UniversityDirectoryProps {
   initialSearch?: string;
   initialStream?: string;
+  initialDegree?: string;
+  initialLocation?: string;
+  initialBudget?: number;
 }
 
 export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
   initialSearch = '',
-  initialStream = 'All'
+  initialStream = 'All',
+  initialDegree = 'All',
+  initialLocation = 'All',
+  initialBudget
 }) => {
   const { 
     universities, 
-    currency, 
     setSelectedUniForModal, 
-    startAdmissionInquiry 
-  } = useUniSathi();
+    startAdmissionInquiry,
+    isAdmin,
+    addUniversity,
+    updateUniversity,
+    deleteUniversity
+  } = useUniKhoj();
 
-  // Search & Filter state
+  // Admin CMS Modal
+  const [editingUniversity, setEditingUniversity] = useState<University | null | undefined>(undefined);
+  const [deleteTargetUniversity, setDeleteTargetUniversity] = useState<University | null>(null);
+
+  // Search, Featured Filter & Global Sort state
   const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [selectedState, setSelectedState] = useState('All');
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+  const [selectedState, setSelectedState] = useState(initialLocation);
   const [selectedStream, setSelectedStream] = useState(initialStream);
-  const [selectedDegree, setSelectedDegree] = useState('All');
+  const [selectedDegree, setSelectedDegree] = useState(initialDegree);
   const [selectedType, setSelectedType] = useState('All');
-  const [maxBudgetINR, setMaxBudgetINR] = useState<number>(450000);
+  const [maxBudgetINR, setMaxBudgetINR] = useState<number>(initialBudget || 450000);
   const [hasNepaliCommunity, setHasNepaliCommunity] = useState(false);
-  const [sortBy, setSortBy] = useState<'ranking' | 'fee-asc' | 'fee-desc' | 'name'>('ranking');
+  const [featuredFilter, setFeaturedFilter] = useState<FeaturedUniversityFilterMode>('all');
+  const [sortBy, setSortBy] = useState<GlobalUniversitySortOption>('nirf-asc');
+  const [statusFilter, setStatusFilter] = useState<DirectoryStatusFilter>('active');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [isFilterLoading, setIsFilterLoading] = useState(false);
+  const [hasFetchError, setHasFetchError] = useState(false);
+  const INITIAL_VISIBLE_COUNT = 20;
+  const LOAD_MORE_STEP = 30;
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const isFetchingBatchRef = useRef(false);
+  const batchTimeoutRef = useRef<number | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
 
-  // States list from universities
+  // Close compact filter popover on outside click or Escape
+  useEffect(() => {
+    if (!mobileFilterOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(event.target as Node)
+      ) {
+        setMobileFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileFilterOpen]);
+
+  // Universal Pop-to-Root: close drawers/popovers/modals when University tab is clicked or reset
+  useEffect(() => {
+    const handleTabReset = (e: Event) => {
+      const custom = e as CustomEvent<{ tab?: string }>;
+      if (custom.detail?.tab !== 'universities') return;
+      setMobileFilterOpen(false);
+      setEditingUniversity(undefined);
+      setDeleteTargetUniversity(null);
+    };
+    window.addEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
+    return () => window.removeEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
+  }, []);
+
+  // Auto-updating monthly timestamp & dynamic availability label
+  const latestMonthYearLabel = useMemo(() => formatLatestMonthYear(), []);
+  const availableUniversitiesLabel = useMemo(
+    () => formatAvailableUniversitiesLabel(universities.length),
+    [universities.length]
+  );
+
+  // Upcoming 16 countries filtered cleanly by search term without India-filter interference
+  const upcomingDestinations = useMemo(
+    () => filterUpcomingDestinations(GLOBAL_STUDY_DESTINATIONS, searchTerm),
+    [searchTerm]
+  );
+
+  const hasActiveAdvancedFilters =
+    selectedState !== 'All' ||
+    selectedStream !== 'All' ||
+    selectedDegree !== 'All' ||
+    selectedType !== 'All' ||
+    maxBudgetINR < 450000 ||
+    hasNepaliCommunity ||
+    featuredFilter !== 'all';
+
+  // Debounce search input (300ms) to avoid redundant re-renders and filter passes on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  // Reset visibleCount to 20 immediately whenever searchQuery, selectedFilters, featuredFilter, statusFilter, or sortBy changes
+  useEffect(() => {
+    if (batchTimeoutRef.current !== null) {
+      window.clearTimeout(batchTimeoutRef.current);
+      batchTimeoutRef.current = null;
+    }
+    isFetchingBatchRef.current = false;
+    setIsLoadingMore(false);
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+    setIsFilterLoading(false);
+  }, [
+    searchTerm,
+    debouncedSearch,
+    selectedState,
+    selectedStream,
+    selectedDegree,
+    selectedType,
+    maxBudgetINR,
+    hasNepaliCommunity,
+    featuredFilter,
+    sortBy,
+    statusFilter
+  ]);
+
   const stateOptions = useMemo(() => {
     const set = new Set(universities.map(u => u.state));
     return ['All', ...Array.from(set)];
@@ -100,10 +236,11 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
     return ['All', ...Array.from(set)];
   }, [universities]);
 
-  // Filtered universities
+  // Filtered & Globally Sorted universities across all 780+ database entries
+  const effectiveSearch = searchTerm;
   const filteredList = useMemo(() => {
     let list = filterUniversities(universities, {
-      search: searchTerm,
+      search: effectiveSearch,
       state: selectedState,
       stream: selectedStream,
       degree: selectedDegree,
@@ -112,260 +249,573 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
       hasNepaliCommunity: hasNepaliCommunity
     });
 
-    // Sorting
-    list = [...list].sort((a, b) => {
-      if (sortBy === 'fee-asc') {
-        const minA = Math.min(...a.courses.map(c => c.annualTuitionINR));
-        const minB = Math.min(...b.courses.map(c => c.annualTuitionINR));
-        return minA - minB;
-      }
-      if (sortBy === 'fee-desc') {
-        const minA = Math.min(...a.courses.map(c => c.annualTuitionINR));
-        const minB = Math.min(...b.courses.map(c => c.annualTuitionINR));
-        return minB - minA;
-      }
-      if (sortBy === 'name') {
-        return a.name.localeCompare(b.name);
-      }
-      // default: NIRF ranking (lowest number first, undefined at end)
-      const rankA = typeof a.nirfRanking === 'number' ? a.nirfRanking : 999;
-      const rankB = typeof b.nirfRanking === 'number' ? b.nirfRanking : 999;
-      return rankA - rankB;
-    });
+    // 1. Featured Universities Filter ('featured' Admin-selected | 'top10' | 'top20')
+    if (featuredFilter === 'featured' || featuredFilter === 'top10' || featuredFilter === 'top20') {
+      list = getFeaturedTopUniversities(list, featuredFilter);
+    }
 
-    return list;
+    // 2. Global Sort across ALL universities in the list, then keep Active & Upcoming strictly above closed/inactive
+    const sorted = sortUniversitiesGlobal(list, sortBy);
+    return prioritizeActiveAndUpcomingUniversities(sorted);
   }, [
     universities,
-    searchTerm,
+    effectiveSearch,
     selectedState,
     selectedStream,
     selectedDegree,
     selectedType,
     maxBudgetINR,
     hasNepaliCommunity,
+    featuredFilter,
     sortBy
   ]);
 
   const handleResetFilters = () => {
+    if (batchTimeoutRef.current !== null) {
+      window.clearTimeout(batchTimeoutRef.current);
+      batchTimeoutRef.current = null;
+    }
+    isFetchingBatchRef.current = false;
+    setIsLoadingMore(false);
     setSearchTerm('');
+    setDebouncedSearch('');
     setSelectedState('All');
     setSelectedStream('All');
     setSelectedDegree('All');
     setSelectedType('All');
     setMaxBudgetINR(450000);
     setHasNepaliCommunity(false);
-    setSortBy('ranking');
+    setFeaturedFilter('all');
+    setSortBy('nirf-asc');
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fadeIn">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-900 mb-2">
-            <Building className="w-3.5 h-3.5" />
-            <span>Verified Institutional Directory</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0A192F] font-display">
-            Explore Indian Universities
-          </h1>
-          <p className="text-slate-600 text-sm mt-1 max-w-2xl">
-            Compare recognized central, deemed, and state private institutions in India accepting Nepali +2 qualifications, with official fee disclosures in {currency}.
-          </p>
-        </div>
+  const displayedList = useMemo(() => {
+    return filteredList.slice(0, visibleCount);
+  }, [filteredList, visibleCount]);
 
-        <button
-          type="button"
-          onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
-          className="md:hidden px-4 py-2 rounded-xl bg-[#0A192F] text-white text-xs font-bold flex items-center gap-2 self-start"
+  // Automated IntersectionObserver Sentinel with Strict Loading Lock & 350ms 60/120FPS Batch Append (+30)
+  useEffect(() => {
+    const sentinelEl = loadMoreRef.current;
+    if (!sentinelEl) return;
+    if (visibleCount >= filteredList.length) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (
+          entry &&
+          entry.isIntersecting &&
+          !isFetchingBatchRef.current &&
+          visibleCount < filteredList.length
+        ) {
+          isFetchingBatchRef.current = true;
+          setIsLoadingMore(true);
+
+          requestAnimationFrame(() => {
+            if (batchTimeoutRef.current !== null) {
+              window.clearTimeout(batchTimeoutRef.current);
+            }
+            batchTimeoutRef.current = window.setTimeout(() => {
+              setVisibleCount((prev) => Math.min(prev + LOAD_MORE_STEP, filteredList.length));
+              isFetchingBatchRef.current = false;
+              setIsLoadingMore(false);
+              batchTimeoutRef.current = null;
+            }, 350);
+          });
+        }
+      },
+      { root: null, rootMargin: '250px', threshold: 0.1 }
+    );
+
+    observer.observe(sentinelEl);
+    return () => {
+      observer.disconnect();
+    };
+  }, [visibleCount, filteredList.length, isFilterLoading]);
+
+  useEffect(() => {
+    return () => {
+      if (batchTimeoutRef.current !== null) {
+        window.clearTimeout(batchTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  return (
+    <div className="w-full max-w-5xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 pb-24 sm:pb-10 space-y-2 box-border">
+      {/* Page Title Directly at the Top (Zero Duplicate Branding) */}
+      <div className="flex items-center justify-between gap-2 pb-0.5 min-w-0">
+        <h1
+          data-testid="explore-universities-heading"
+          className="text-base sm:text-lg font-semibold tracking-tight text-[#0B2545] leading-snug"
         >
-          <Filter className="w-4 h-4" />
-          <span>Filters ({filteredList.length} results)</span>
-        </button>
+          Best Universities in India for Nepali Students (2027)
+        </h1>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setEditingUniversity(null)}
+            className="px-2.5 py-1 rounded-full bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer active:scale-95 transition-all shrink-0"
+          >
+            <Plus className="w-3 h-3" />
+            <span>Add</span>
+          </button>
+        )}
       </div>
 
-      {/* Main Layout: Filters Sidebar + Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-        {/* Filters Sidebar */}
-        <aside className={`md:block space-y-6 ${mobileFilterOpen ? 'block' : 'hidden'}`}>
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-5 sticky top-24">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                <Sliders className="w-4 h-4 text-orange-500" />
-                <span>Search & Filter</span>
-              </h3>
+      {/* Slim, Ultra-Compact Frosted-Glass Toolbar & Metadata Caption */}
+      <header
+        data-testid="explore-universities-header"
+        className="glass-directory-plate w-full max-w-full box-border px-2.5 sm:px-3 py-2 rounded-2xl relative z-30"
+      >
+        <div className="glass-directory-sheen" aria-hidden="true" />
+
+        <div className="relative z-10 space-y-1.5">
+          {/* Compact Search, Active/Upcoming Pills, Sort & Filter Popover Row */}
+          <div
+            data-testid="explore-universities-action-bar"
+            className="flex flex-col md:flex-row md:items-center gap-1.5 w-full max-w-full box-border"
+          >
+            {/* Slim Inline Status Pills — Active & Upcoming First */}
+            <div
+              role="group"
+              aria-label="Directory status filters"
+              data-testid="directory-status-filters"
+              className="flex items-center gap-1.5 shrink-0"
+            >
               <button
                 type="button"
-                onClick={handleResetFilters}
-                className="text-[11px] text-blue-700 font-semibold hover:underline flex items-center gap-1"
+                data-testid="filter-status-active"
+                aria-pressed={statusFilter === 'active'}
+                onClick={() => setStatusFilter('active')}
+                className={`inline-flex items-center gap-1.5 h-8 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  statusFilter === 'active'
+                    ? 'bg-[#0B2545] text-white border border-[#0B2545] shadow-2xs'
+                    : 'glass-tactile-chip text-slate-700 hover:text-[#0B2545]'
+                }`}
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    statusFilter === 'active' ? 'bg-emerald-400' : 'bg-emerald-500'
+                  }`}
+                />
+                <span>Active</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="filter-status-upcoming"
+                aria-pressed={statusFilter === 'upcoming'}
+                onClick={() => {
+                  setStatusFilter('upcoming');
+                  setMobileFilterOpen(false);
+                }}
+                className={`inline-flex items-center gap-1.5 h-8 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  statusFilter === 'upcoming'
+                    ? 'bg-[#0B2545] text-white border border-[#0B2545] shadow-2xs'
+                    : 'glass-tactile-chip text-slate-700 hover:text-[#0B2545]'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    statusFilter === 'upcoming' ? 'bg-amber-400' : 'bg-amber-500'
+                  }`}
+                />
+                <span>Upcoming</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${
+                    statusFilter === 'upcoming'
+                      ? 'bg-white/15 text-amber-200'
+                      : 'bg-amber-500/15 text-amber-800'
+                  }`}
+                >
+                  {GLOBAL_STUDY_DESTINATIONS.length}
+                </span>
               </button>
             </div>
 
-            {/* Keyword Search */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Keywords / Name
-              </label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="VIT, B.Tech, Bangalore..."
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:border-blue-600"
-                />
-              </div>
-            </div>
-
-            {/* Target Degree */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Degree Level
-              </label>
-              <select
-                value={selectedDegree}
-                onChange={(e) => setSelectedDegree(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-blue-600"
-              >
-                {degreeOptions.map(d => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Academic Stream */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Academic Stream
-              </label>
-              <select
-                value={selectedStream}
-                onChange={(e) => setSelectedStream(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-blue-600"
-              >
-                {streamOptions.map(st => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Indian State */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Indian State
-              </label>
-              <select
-                value={selectedState}
-                onChange={(e) => setSelectedState(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-blue-600"
-              >
-                {stateOptions.map(st => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Max Annual Budget Slider */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                  Max Tuition ({currency})
-                </label>
-                <span className="text-xs font-bold text-[#0A192F]">
-                  {maxBudgetINR >= 450000 ? 'Any Budget' : formatCurrency(maxBudgetINR, currency)}
-                </span>
-              </div>
+            {/* Compact Search Input */}
+            <div className="relative flex items-center flex-1 min-w-0 w-full box-border">
+              {isFilterLoading ? (
+                <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin absolute left-2.5 z-10 pointer-events-none" />
+              ) : (
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 z-10 pointer-events-none" />
+              )}
               <input
-                type="range"
-                min="100000"
-                max="450000"
-                step="25000"
-                value={maxBudgetINR}
-                onChange={(e) => setMaxBudgetINR(parseInt(e.target.value))}
-                className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
+                type="text"
+                data-testid="explore-universities-instant-search"
+                aria-label={
+                  statusFilter === 'upcoming'
+                    ? 'Search upcoming countries'
+                    : 'Search Indian universities, acronyms, or cities'
+                }
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={
+                  statusFilter === 'upcoming'
+                    ? 'Search 16 upcoming countries...'
+                    : 'Search university, acronym or city...'
+                }
+                className="glass-input h-8 w-full max-w-full box-border rounded-full focus:bg-white/90 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 focus:outline-hidden transition-all"
               />
-              <div className="flex justify-between text-[10px] text-slate-400">
-                <span>{currency === 'INR' ? '1.0 Lakh' : '1.6 Lakh'}</span>
-                <span>{currency === 'INR' ? '2.5 Lakh' : '4.0 Lakh'}</span>
-                <span>Any Budget</span>
+              {searchTerm && (
+                <button
+                  type="button"
+                  data-testid="explore-universities-search-clear"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-1.5 z-10 w-5 h-5 rounded-full bg-white/85 hover:bg-white text-slate-600 border border-white flex items-center justify-center cursor-pointer transition-colors"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Compact Sort & Anchored Filter Popover (Active View Only) */}
+            {statusFilter === 'active' && (
+              <div className="flex items-center gap-1.5 shrink-0 w-full md:w-auto">
+                <select
+                  id="explore-universities-sort-select"
+                  data-testid="explore-universities-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as GlobalUniversitySortOption)}
+                  aria-label="Sort universities by"
+                  className="glass-input h-8 px-2.5 rounded-full hover:bg-white/85 text-slate-900 text-xs font-medium focus:border-emerald-500 focus:outline-hidden flex-1 md:flex-none md:w-44 min-w-0 box-border truncate cursor-pointer"
+                >
+                  <option value="nirf-asc">Sort: Featured + NIRF</option>
+                  <option value="fee-asc">Sort: Fees Low to High</option>
+                  <option value="fee-desc">Sort: Fees High to Low</option>
+                  <option value="name-asc">Sort: Name A to Z</option>
+                </select>
+
+                {/* Filter Button + Compact Floating Glass Popover */}
+                <div ref={filterPopoverRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    data-testid="mobile-filters-toggle-btn"
+                    onClick={() => setMobileFilterOpen((prev) => !prev)}
+                    aria-expanded={mobileFilterOpen}
+                    aria-haspopup="dialog"
+                    aria-label="Filter universities"
+                    className={`relative h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                      mobileFilterOpen
+                        ? 'bg-[#0B2545] text-white border border-[#0B2545] shadow-2xs'
+                        : 'glass-tactile-chip text-slate-700 hover:text-[#0B2545]'
+                    }`}
+                  >
+                    <Filter className="w-3.5 h-3.5" />
+                    <span>Filter</span>
+                    {hasActiveAdvancedFilters && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-500"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+
+                  {mobileFilterOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Filter universities"
+                      data-testid="directory-filter-popover"
+                      className="absolute right-0 top-full mt-1.5 z-50 w-64 max-w-[88vw] p-2.5 rounded-xl bg-white/94 backdrop-blur-xl border border-white/95 shadow-[0_14px_34px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/5 text-xs space-y-2 animate-in fade-in slide-in-from-top-2"
+                    >
+                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70">
+                        <span className="font-semibold text-[#0B2545] text-xs">
+                          Filter Universities
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMobileFilterOpen(false)}
+                          aria-label="Close filters"
+                          className="w-5 h-5 rounded-md hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            Stream
+                          </label>
+                          <select
+                            value={selectedStream}
+                            onChange={(e) => setSelectedStream(e.target.value)}
+                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
+                          >
+                            {streamOptions.map(st => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            Degree
+                          </label>
+                          <select
+                            value={selectedDegree}
+                            onChange={(e) => setSelectedDegree(e.target.value)}
+                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
+                          >
+                            {degreeOptions.map(d => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            State
+                          </label>
+                          <select
+                            value={selectedState}
+                            onChange={(e) => setSelectedState(e.target.value)}
+                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
+                          >
+                            {stateOptions.map(st => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="pt-0.5 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <label className="font-semibold text-slate-500 text-[10px]">
+                              Max Tuition
+                            </label>
+                            <span className="font-semibold text-[#0B2545]">
+                              {maxBudgetINR >= 450000 ? 'Any' : `₹${(maxBudgetINR / 100000).toFixed(1)}L/yr`}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min="80000"
+                            max="450000"
+                            step="20000"
+                            value={maxBudgetINR}
+                            onChange={(e) => setMaxBudgetINR(parseInt(e.target.value))}
+                            className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
+                          />
+                        </div>
+
+                        <label className="flex items-center gap-1.5 pt-0.5 cursor-pointer text-[11px] text-slate-700 font-medium">
+                          <input
+                            type="checkbox"
+                            checked={hasNepaliCommunity}
+                            onChange={(e) => setHasNepaliCommunity(e.target.checked)}
+                            className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                          />
+                          <span>🇳🇵 Nepali Seniors On-Campus</span>
+                        </label>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-slate-200/70 flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="filter-popover-reset-btn"
+                          onClick={handleResetFilters}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="filter-popover-apply-btn"
+                          onClick={() => setMobileFilterOpen(false)}
+                          className="px-3 py-1 rounded-lg bg-[#0B2545] hover:bg-[#163861] text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-
-            {/* Checkbox: Active Nepali Student Community */}
-            <div className="pt-2 border-t border-slate-100">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
-                <input
-                  type="checkbox"
-                  checked={hasNepaliCommunity}
-                  onChange={(e) => setHasNepaliCommunity(e.target.checked)}
-                  className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                />
-                <span>🇳🇵 Active Nepali Association (50+ students)</span>
-              </label>
-            </div>
+            )}
           </div>
-        </aside>
 
-        {/* Directory Cards Grid */}
-        <div className="md:col-span-3 space-y-5">
-          {/* Top Sort & Count Bar */}
-          <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <span className="text-slate-600 font-medium">
-              Showing <strong>{filteredList.length}</strong> of <strong>{universities.length}</strong> Indian universities
+          {/* Ultra-Compact Availability & Auto-Updating Date Caption */}
+          <div
+            data-testid="explore-universities-meta-strip"
+            className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/50 text-[11px] sm:text-xs"
+          >
+            <span
+              data-testid="explore-universities-availability"
+              className="font-medium text-slate-600"
+            >
+              {availableUniversitiesLabel}
             </span>
 
-            <div className="flex items-center gap-2">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-semibold text-slate-700">Sort by:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-800 focus:border-blue-600"
-              >
-                <option value="ranking">NIRF Ranking</option>
-                <option value="fee-asc">Tuition: Low to High</option>
-                <option value="fee-desc">Tuition: High to Low</option>
-                <option value="name">University Name (A-Z)</option>
-              </select>
-            </div>
+            <span
+              data-testid="universities-freshness-badge"
+              className="font-medium text-slate-500 whitespace-nowrap"
+            >
+              {latestMonthYearLabel}
+            </span>
           </div>
+        </div>
+      </header>
 
-          {/* Universities List */}
-          {filteredList.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                <Search className="w-6 h-6" />
-              </div>
-              <h3 className="font-bold text-slate-900 text-base">No universities match your filters</h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Try widening your budget range or selecting "All" for states and degrees to see more options.
-              </p>
+      {/* Main Layout: Lightweight Inline Upcoming Countries Grid OR Restored Text-First University Cards */}
+      <div className="w-full max-w-5xl mx-auto space-y-2.5 overflow-hidden">
+        {statusFilter === 'upcoming' ? (
+          <UpcomingDestinationsGrid
+            destinations={upcomingDestinations}
+            totalCount={GLOBAL_STUDY_DESTINATIONS.length}
+            searchTerm={searchTerm}
+            onClearSearch={() => setSearchTerm('')}
+          />
+        ) : (
+          <>
+
+            {/* Directory Content Area — Locked Text-First Card Layout (Photo-Free) */}
+            <div className="w-full max-w-5xl mx-auto overflow-hidden space-y-3">
+              {hasFetchError ? (
+                <ErrorState
+                  title="Unable to Load Universities"
+                  message="We encountered an issue loading university directory data. Please retry."
+                  onRetry={() => {
+                    setHasFetchError(false);
+                    setIsFilterLoading(false);
+                  }}
+                />
+              ) : isFilterLoading ? (
+                <div className="space-y-2.5" role="status" aria-label="Loading universities">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <UniversityNumberRowSkeleton key={i} />
+                  ))}
+                </div>
+              ) : filteredList.length === 0 ? (
+                <EmptyState
+                  title="No universities match your filters"
+                  description="Try widening your tuition budget, clearing stream filters, or exploring other states in India."
+                  actionLabel="Reset All Filters"
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <div className="space-y-3 w-full min-w-0 max-w-full overflow-hidden">
+                  {/* Locked Text-First University Cards (Zero Photos) */}
+                  <div
+                    data-testid="university-text-card-list"
+                    className="space-y-2.5 w-full min-w-0 max-w-full overflow-hidden"
+                  >
+                    {displayedList.map((uni, idx) => (
+                      <UniversityNumberRow
+                        key={uni.id}
+                        index={idx + 1}
+                        university={uni}
+                        onViewProfile={setSelectedUniForModal}
+                        onApply={startAdmissionInquiry}
+                        onEdit={(u) => setEditingUniversity(u)}
+                        onDelete={() => setDeleteTargetUniversity(uni)}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Automated IntersectionObserver Sentinel */}
+                  {visibleCount < filteredList.length && (
+                    <div
+                      ref={loadMoreRef}
+                      data-testid="infinite-scroll-sentinel"
+                      className="min-h-[72px] w-full flex flex-col items-center justify-center py-4 [overflow-anchor:none]"
+                    >
+                      <div
+                        data-testid="infinite-scroll-loader-content"
+                        className={`flex flex-col items-center justify-center transition-opacity duration-200 ${
+                          isLoadingMore ? 'opacity-100' : 'opacity-90'
+                        }`}
+                      >
+                        <Loader2 className="w-6 h-6 animate-spin text-amber-600 mb-1.5" />
+                        <span className="text-xs font-medium tracking-wide text-slate-600">
+                          Loading more universities...
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Scannable Frosted-Glass Nepal Exam & Admission Guidance Roadmap */}
+              <NepalExamGuidanceRoadmap
+                selectedDegree={selectedDegree !== 'All' ? selectedDegree : undefined}
+                compactMobile={true}
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Safe Custom University Delete / Archive Confirmation Modal */}
+      {deleteTargetUniversity && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDeleteTargetUniversity(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-extrabold text-slate-900">Remove University from Directory?</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              You can archive <span className="font-bold text-slate-900">&ldquo;{deleteTargetUniversity.name}&rdquo;</span> to hide it from the public directory while retaining it in the Admin CMS, or permanently delete it.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={handleResetFilters}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0A192F] text-white hover:bg-[#1E3A8A]"
+                onClick={() => setDeleteTargetUniversity(null)}
+                className="px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
-                Reset All Filters
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateUniversity({ ...deleteTargetUniversity, publishStatus: 'archived' });
+                  setDeleteTargetUniversity(null);
+                }}
+                className="px-3 py-2 text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-lg cursor-pointer"
+              >
+                Archive Instead
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteUniversity(deleteTargetUniversity.id);
+                  setDeleteTargetUniversity(null);
+                }}
+                className="px-3.5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+              >
+                Delete Permanently
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {filteredList.map(uni => (
-                <UniversityCard
-                  key={uni.id}
-                  university={uni}
-                  onViewDetails={setSelectedUniForModal}
-                  onApplyNow={startAdmissionInquiry}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Admin CMS University Add / Edit Modal (Lazy-loaded on demand) */}
+      {editingUniversity !== undefined && (
+        <Suspense fallback={null}>
+          <UniversityEditModal
+            isOpen={true}
+            onClose={() => setEditingUniversity(undefined)}
+            university={editingUniversity || null}
+            onSave={(saved) => {
+              if (editingUniversity) {
+                updateUniversity(saved);
+              } else {
+                addUniversity(saved);
+              }
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -1,4 +1,6 @@
-import { University, Scholarship, SeniorMentor, QuestionAnswer, UserAccount } from '../types/index.ts';
+import type { University, Scholarship, SeniorMentor, QuestionAnswer, UserAccount } from '../types/index.ts';
+import { EXPANDED_REGIONAL_UNIVERSITIES } from './expandedRegionalUniversities.ts';
+import { VERIFIED_SCHOLARSHIPS_CATALOG } from './verifiedScholarships.ts';
 
 export const INITIAL_UNIVERSITIES: University[] = [
   {
@@ -58,8 +60,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
         id: 'vit-bca',
         name: 'Bachelor of Computer Applications (BCA)',
         degree: 'BCA',
-        stream: 'Engineering & Tech',
+        stream: 'Computer Applications & IT',
         duration: '3 Years',
+        annualTuitionINR: 120000,
+        eligibility: 'NEB +2 with Mathematics or Computer Science with min 50%',
+        minPercentageNEB: 50,
         scholarshipUpTo: '25% Merit Waiver'
       },
       {
@@ -124,8 +129,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Undergraduate International Scholarship Scheme'
     ],
     admissionDeadlines: {
-      session: '2026-2027 Academic Session',
-      deadlineDate: '2026-06-30',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -230,8 +235,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Freeship and Merit-cum-Means Scholarships'
     ],
     admissionDeadlines: {
-      session: '2026-2027 Admissions',
-      deadlineDate: '2026-07-15',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -303,6 +308,9 @@ export const INITIAL_UNIVERSITIES: University[] = [
         degree: 'BSc Nursing',
         stream: 'Medicine & Health',
         duration: '4 Years',
+        annualTuitionINR: 135000,
+        eligibility: 'NEB +2 Science with Biology (PCB), min 50%',
+        minPercentageNEB: 50,
         scholarshipUpTo: 'Merit Assistance'
       },
       {
@@ -377,8 +385,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'COVID-19 Warriors & Single Girl Child concession'
     ],
     admissionDeadlines: {
-      session: '2026 Batch Phase-1',
-      deadlineDate: '2026-06-25',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -483,8 +491,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Sports and Cultural Excellence Scholarship'
     ],
     admissionDeadlines: {
-      session: 'Fall 2026 Intake',
-      deadlineDate: '2026-07-20',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -502,11 +510,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
     name: 'Lovely Professional University',
     shortName: 'LPU Punjab',
     slug: 'lovely-professional-university',
-    city: 'Jalandhar',
+    city: 'Phagwara',
     state: 'Punjab',
     established: 2005,
     type: 'Private University',
-    nirfRanking: 45,
+    nirfRanking: 27,
     naacGrade: 'A++',
     logoUrl: 'https://images.unsplash.com/photo-1571260899304-425eee4c7efc?w=160&auto=format&fit=crop&q=80',
     bannerUrl: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?w=1200&auto=format&fit=crop&q=80',
@@ -585,8 +593,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Need-based financial aid for underprivileged students'
     ],
     admissionDeadlines: {
-      session: '2026-2027 Admissions',
-      deadlineDate: '2026-07-31',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -601,10 +609,10 @@ export const INITIAL_UNIVERSITIES: University[] = [
   },
   {
     id: 'uni-srm-chennai',
-    name: 'SRM Institute of Science and Technology',
-    shortName: 'SRM Chennai',
-    slug: 'srm-university',
-    city: 'Kattankulathur',
+    name: 'SRM Institute of Science and Technology (Kattankulathur Main Campus, Chennai, Tamil Nadu)',
+    shortName: 'SRM Kattankulathur (Main)',
+    slug: 'srm-kattankulathur-chennai',
+    city: 'Chennai',
     state: 'Tamil Nadu',
     established: 1985,
     type: 'Deemed University',
@@ -616,7 +624,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     officialWebsite: 'https://srmist.edu.in',
     verifiedStatus: true,
     verifiedDate: '2026-03-08',
-    overview: 'A top-ranked private deemed university with a sprawling main campus near Chennai. Popular for engineering, biotechnology, medicine, and management programs with an active cohort of international students from SAARC countries.',
+    overview: 'A top-ranked private deemed university with a sprawling 250-acre main campus at Kattankulathur, Chennai. Popular for engineering, biotechnology, medicine, and management programs with an active cohort of international students from SAARC countries.',
     courses: [
       {
         id: 'srm-btech-cse',
@@ -627,7 +635,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
         annualTuitionINR: 260000,
         eligibility: 'NEB +2 Science (PCM) with min 60%',
         minPercentageNEB: 60,
-        scholarshipUpTo: 'SRM SAARC Merit Scheme (up to 30%)',
+        scholarshipUpTo: 'SRM SAARC Merit Scheme (up to 35%)',
         seatsQuota: 'International Admissions Desk'
       },
       {
@@ -639,7 +647,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
         annualTuitionINR: 125000,
         eligibility: 'NEB +2 in any stream with min 50%',
         minPercentageNEB: 50,
-        scholarshipUpTo: '20% Merit Waiver'
+        scholarshipUpTo: '25% Merit Waiver'
       },
       {
         id: 'srm-bpharm',
@@ -676,8 +684,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Founder’s Merit Scholarship'
     ],
     admissionDeadlines: {
-      session: '2026-2027 Admissions',
-      deadlineDate: '2026-06-30',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -689,6 +697,384 @@ export const INITIAL_UNIVERSITIES: University[] = [
     },
     isSampleData: true,
     dataSource: 'SRM Directorate of International Relations 2026'
+  },
+  {
+    id: 'uni-srm-ramapuram',
+    name: 'SRM Institute of Science and Technology (Ramapuram Campus, Chennai, Tamil Nadu)',
+    shortName: 'SRM Ramapuram',
+    slug: 'srm-ramapuram-chennai',
+    city: 'Chennai',
+    state: 'Tamil Nadu',
+    established: 2004,
+    type: 'Deemed University',
+    nirfRanking: 42,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '27 Acres',
+    officialWebsite: 'https://srmrmp.edu.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-10',
+    overview: 'Located right inside Chennai city at Ramapuram, this urban SRMIST campus offers premier B.Tech, Architecture, Dental (BDS/MDS), and Management programs with accessible tuition fees and strong IT corridor placements.',
+    courses: [
+      {
+        id: 'srm-rmp-btech-cse',
+        name: 'B.Tech Computer Science & Engineering (AI & ML)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 215000,
+        eligibility: 'NEB +2 Science (PCM) with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Up to 35% SAARC Merit Waiver'
+      },
+      {
+        id: 'srm-rmp-bca',
+        name: 'Bachelor of Computer Applications (BCA)',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 Years',
+        annualTuitionINR: 115000,
+        eligibility: 'NEB +2 with Mathematics/Computer, min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: '25% SAARC Merit Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 68000, ac: 115000 },
+    messDetails: 'North Indian & South Indian hygienic mess blocks with vegetarian and non-vegetarian counters.',
+    facilities: ['City-Center IT Corridor Access', 'Dental College & Hospital', 'AI & Cloud Computing Labs', 'AC & Non-AC Hostels'],
+    placementStats: {
+      averagePackageLPA: 7.4,
+      highestPackageLPA: 45.0,
+      topRecruiters: ['TCS', 'Cognizant', 'Wipro', 'Amazon', 'Zoho'],
+      placementRatePercent: 90
+    },
+    scholarshipsAvailable: ['SRM SAARC Merit Scholarship (25-35%)', 'NEB +2 Merit Waiver'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 65,
+      nepaliAssociation: 'SRM Ramapuram Nepali Student Circle',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'SRM Directorate of International Relations 2026'
+  },
+  {
+    id: 'uni-srm-vadapalani',
+    name: 'SRM Institute of Science and Technology (Vadapalani Campus, Chennai, Tamil Nadu)',
+    shortName: 'SRM Vadapalani',
+    slug: 'srm-vadapalani-chennai',
+    city: 'Chennai',
+    state: 'Tamil Nadu',
+    established: 2009,
+    type: 'Deemed University',
+    nirfRanking: 46,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
+    campusSize: 'City Tech Campus',
+    officialWebsite: 'https://srmistvdp.edu.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-10',
+    overview: 'SRMIST Vadapalani City Campus in central Chennai features fully air-conditioned classrooms, direct Chennai Metro connectivity, and specialized Engineering, Management, and Commerce faculties.',
+    courses: [
+      {
+        id: 'srm-vdp-btech-cse',
+        name: 'B.Tech Computer Science & Business Systems',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 225000,
+        eligibility: 'NEB +2 Science (PCM) with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Up to 30% SAARC Merit Waiver'
+      },
+      {
+        id: 'srm-vdp-bba',
+        name: 'Bachelor of Business Administration (BBA)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 120000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: '25% Merit Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 70000, ac: 118000 },
+    messDetails: 'Dedicated North Indian and South Indian dining halls with wholesome meals.',
+    facilities: ['100% Central AC Smart Classrooms', 'Direct Metro Rail Connectivity', 'SIMS Multi-Specialty Hospital on Campus', 'Modern Robotics Labs'],
+    placementStats: {
+      averagePackageLPA: 7.2,
+      highestPackageLPA: 42.5,
+      topRecruiters: ['Infosys', 'HCL', 'Accenture', 'Deloitte', 'IBM'],
+      placementRatePercent: 89
+    },
+    scholarshipsAvailable: ['SRM SAARC Tuition Waiver', 'Academic Excellence Grant'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 45,
+      nepaliAssociation: 'SRM Chennai Nepali Students Network',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'SRM Directorate of International Relations 2026'
+  },
+  {
+    id: 'uni-srm-ncr-ghaziabad',
+    name: 'SRM Institute of Science and Technology (NCR Campus, Ghaziabad, Uttar Pradesh)',
+    shortName: 'SRM NCR Ghaziabad',
+    slug: 'srm-ncr-ghaziabad',
+    city: 'Ghaziabad',
+    state: 'Uttar Pradesh',
+    established: 1997,
+    type: 'Deemed University',
+    nirfRanking: 52,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '27 Acres',
+    officialWebsite: 'https://srmup.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-10',
+    overview: 'SRMIST Delhi-NCR Campus at Modinagar, Ghaziabad (Uttar Pradesh) offers the prestigious SRMIST degree in North India with easy rail/road access from Nepal borders (Raxaul, Gorakhpur, Sunauli) and affordable tuition fees.',
+    courses: [
+      {
+        id: 'srm-ncr-btech-cse',
+        name: 'B.Tech Computer Science & Engineering',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 185000,
+        eligibility: 'NEB +2 Science (PCM) with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 40% SAARC Merit Waiver'
+      },
+      {
+        id: 'srm-ncr-bpharm',
+        name: 'Bachelor of Pharmacy (B.Pharm - PCI Approved)',
+        degree: 'B.Pharm',
+        stream: 'Pharmacy',
+        duration: '4 Years',
+        annualTuitionINR: 140000,
+        eligibility: 'NEB +2 Science (PCM/PCB) with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: '30% SAARC Merit Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 65000, ac: 105000 },
+    messDetails: 'North Indian & Nepali taste-friendly mess (Roti, Steamed Rice, Dal, Paneer & Chicken specials).',
+    facilities: ['Delhi-Meerut RRTS Rapid Metro Access', 'Central Innovation & AI Labs', 'Boys & Girls Secure Hostels', 'Sports Complex'],
+    placementStats: {
+      averagePackageLPA: 7.0,
+      highestPackageLPA: 44.0,
+      topRecruiters: ['Amazon', 'TCS', 'Wipro', 'Capgemini', 'Cognizant'],
+      placementRatePercent: 89
+    },
+    scholarshipsAvailable: ['SRM North India SAARC Scholarship (25-40%)', 'NEB +2 Merit Concession'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 110,
+      nepaliAssociation: 'SRM NCR Nepali Students Society',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'SRM NCR International Admissions 2026'
+  },
+  {
+    id: 'uni-srm-ap-amaravati',
+    name: 'SRM University, AP (Amaravati, Andhra Pradesh)',
+    shortName: 'SRM University AP',
+    slug: 'srm-university-ap-amaravati',
+    city: 'Amaravati',
+    state: 'Andhra Pradesh',
+    established: 2017,
+    type: 'Private University',
+    nirfRanking: 48,
+    naacGrade: 'A+',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '200 Acres',
+    officialWebsite: 'https://srmap.edu.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-11',
+    overview: 'A world-class research-intensive university in Andhra Pradesh capital region designed by Perkins+Will (USA), featuring collaborations with MIT, UC Berkeley, and generous 25%–75% SAARC merit scholarships for Nepali students.',
+    courses: [
+      {
+        id: 'srm-ap-btech-cse',
+        name: 'B.Tech Computer Science & Engineering',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 200000,
+        eligibility: 'NEB +2 Science (PCM) with min 60%',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'Up to 75% SRM AP SAARC Merit Scholarship'
+      },
+      {
+        id: 'srm-ap-bba',
+        name: 'BBA (Honours) International Business',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 155000,
+        eligibility: 'NEB +2 any stream with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Up to 50% SAARC Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 70000, ac: 115000 },
+    messDetails: 'Dedicated North Indian & Continental dining counters with hygienic 4-meal plan.',
+    facilities: ['Perkins+Will Designed Smart Campus', 'Next-Gen Research & Semiconductor Labs', 'International Hostels', 'Global Semester Abroad Track'],
+    placementStats: {
+      averagePackageLPA: 9.9,
+      highestPackageLPA: 50.0,
+      topRecruiters: ['PayPal', 'Amazon', 'Marvell', 'kvp', 'Deloitte'],
+      placementRatePercent: 93
+    },
+    scholarshipsAvailable: ['SRM AP SAARC Merit Scholarship (25% to 75%)', 'Embassy COMPEX Compatible'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 85,
+      nepaliAssociation: 'Nepali Students Association SRM AP',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'SRM AP International Directorate 2026'
+  },
+  {
+    id: 'uni-srm-sonepat-haryana',
+    name: 'SRM University, Delhi-NCR (Sonepat, Haryana)',
+    shortName: 'SRM Sonepat (Delhi-NCR)',
+    slug: 'srm-university-sonepat-haryana',
+    city: 'Sonepat',
+    state: 'Haryana',
+    established: 2013,
+    type: 'Private University',
+    nirfRanking: 85,
+    naacGrade: 'A+',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '47.68 Acres',
+    officialWebsite: 'https://srmuniversity.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-11',
+    overview: 'Located in Rajiv Gandhi Education City, Sonepat (Delhi-NCR), SRM University Delhi-NCR is AIU & UGC recognized and offers specialized B.Tech (IBM/Xebia collaborations), Law, Management, and Hotel Management programs.',
+    courses: [
+      {
+        id: 'srm-snp-btech-cse',
+        name: 'B.Tech CSE (Data Science & AI with IBM)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 175000,
+        eligibility: 'NEB +2 Science (PCM) with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 50% Chancellor SAARC Scholarship'
+      },
+      {
+        id: 'srm-snp-ballb',
+        name: 'B.A. LL.B. (Honours) - BCI Approved',
+        degree: 'BA LLB',
+        stream: 'Law & Humanities',
+        duration: '5 Years',
+        annualTuitionINR: 135000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: '30% SAARC Merit Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 65000, ac: 105000 },
+    messDetails: 'North Indian & Nepali friendly mess serving fresh dal-bhat-roti-sabzi and evening snacks.',
+    facilities: ['Rajiv Gandhi Education City Hub', 'IBM & Xebia Center of Excellence', 'Moot Court & Law Library', '24/7 Medical & Security'],
+    placementStats: {
+      averagePackageLPA: 6.8,
+      highestPackageLPA: 50.0,
+      topRecruiters: ['IBM', 'Xebia', 'TCS', 'Infosys', 'Cognizant'],
+      placementRatePercent: 88
+    },
+    scholarshipsAvailable: ['SRM Chancellor SAARC Scholarship (25-50%)', 'NEB +2 GPA Concession'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 90,
+      nepaliAssociation: 'SRM Sonepat Nepali Student Wing',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'SRM Sonepat International Admissions 2026'
+  },
+  {
+    id: 'uni-srm-sikkim-gangtok',
+    name: 'SRM University, Sikkim (Gangtok, Sikkim)',
+    shortName: 'SRM Sikkim (Gangtok)',
+    slug: 'srm-university-sikkim-gangtok',
+    city: 'Gangtok',
+    state: 'Sikkim',
+    established: 2013,
+    type: 'Private University',
+    nirfRanking: 95,
+    naacGrade: 'A+',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
+    campusSize: 'Hill Campus',
+    officialWebsite: 'https://srmus.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-11',
+    overview: 'Situated in Tadong, Gangtok (Sikkim) right next to eastern Nepal (Kakarbhitta/Ilam border), SRM University Sikkim offers a familiar Himalayan climate, Nepali-speaking local culture, and affordable IT, Management, and Hospitality degrees.',
+    courses: [
+      {
+        id: 'srm-skm-bca',
+        name: 'Bachelor of Computer Applications (BCA) / B.Sc IT',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 Years',
+        annualTuitionINR: 95000,
+        eligibility: 'NEB +2 any stream with min 45%',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Up to 40% SAARC / Neighboring State Waiver'
+      },
+      {
+        id: 'srm-skm-bba',
+        name: 'BBA / B.Sc Hospitality & Tourism Management',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 90000,
+        eligibility: 'NEB +2 any stream with min 45%',
+        minPercentageNEB: 45,
+        scholarshipUpTo: '30% SAARC Merit Concession'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 58000, ac: 82000 },
+    messDetails: 'Authentic Himalayan & Nepali cuisine mess in Gangtok with warm dining halls.',
+    facilities: ['Proximity to Eastern Nepal (Kakarbhitta Border)', 'Nepali-Speaking Cultural Environment', 'Hospitality & IT Labs', 'Scenic Gangtok Campus'],
+    placementStats: {
+      averagePackageLPA: 5.5,
+      highestPackageLPA: 18.0,
+      topRecruiters: ['Taj Hotels', 'Marriott', 'Wipro', 'TCS', 'HDFC Bank'],
+      placementRatePercent: 86
+    },
+    scholarshipsAvailable: ['SRM Sikkim SAARC Special Concession (25-40%)', 'Eastern Himalayan Merit Grant'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 140,
+      nepaliAssociation: 'SRM Gangtok Nepali Students Union',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'SRM University Sikkim Admissions 2026'
   },
   {
     id: 'uni-christ-bangalore',
@@ -767,8 +1153,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'Bishop Jonas Thaliath Scholarship'
     ],
     admissionDeadlines: {
-      session: 'Session 2026-2027',
-      deadlineDate: '2026-05-30',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -858,8 +1244,8 @@ export const INITIAL_UNIVERSITIES: University[] = [
       'University Sports and Academic Scholarships'
     ],
     admissionDeadlines: {
-      session: 'Academic Year 2026-27',
-      deadlineDate: '2026-06-15',
+      session: '2027-2028 Intake Open',
+      deadlineDate: '',
       isOngoing: true
     },
     nepalSupport: {
@@ -871,371 +1257,847 @@ export const INITIAL_UNIVERSITIES: University[] = [
     },
     isSampleData: true,
     dataSource: 'Symbiosis Centre for International Education 2026'
-  }
+  },
+  {
+    id: 'uni-delhi-du',
+    name: 'University of Delhi',
+    shortName: 'DU New Delhi',
+    slug: 'university-of-delhi',
+    city: 'New Delhi',
+    state: 'Delhi',
+    established: 1922,
+    type: 'Central / Government',
+    nirfRanking: 6,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '69+ Acres (North & South Campus)',
+    officialWebsite: 'https://www.du.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'India’s premier Central University in New Delhi (North & South Campus), home to legendary constituent colleges (SRCC, Hindu, Miranda House, St. Stephen’s, Hansraj, FMS) and a primary destination for ICCR & Foreign Students Registry (FSR) Nepali scholars.',
+    courses: [
+      {
+        id: 'du-bba-bms',
+        name: 'BBA (Financial Investment Analysis) / BMS (SSCBS)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 36000,
+        eligibility: 'NEB +2 with minimum 60% via DU Foreign Students Registry (FSR) / ICCR',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'ICCR Full Scholarship & Central Govt Subsidized Fee'
+      },
+      {
+        id: 'du-bcom-hons',
+        name: 'B.Com (Honours) / B.A. (Honours) Economics',
+        degree: 'B.Com (Hons)',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 28000,
+        eligibility: 'NEB +2 with minimum 60% via DU Foreign Students Registry (FSR) / ICCR',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'ICCR Full Scholarship & Central Govt Subsidized Fee'
+      },
+      {
+        id: 'du-ba-llb',
+        name: 'B.A. LL.B. (Honours) / BBA LL.B. (Faculty of Law)',
+        degree: 'BA LLB',
+        stream: 'Law & Humanities',
+        duration: '5 Years',
+        annualTuitionINR: 42000,
+        eligibility: 'NEB +2 with minimum 55% via DU FSR / CUET / SAARC Quota',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central University Subsidized Legal Education'
+      },
+      {
+        id: 'du-btech-cse',
+        name: 'B.Tech Computer Science & Engineering (Cluster Innovation Centre / FoT)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 48000,
+        eligibility: 'NEB +2 Science (PCM) with min 60%',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'DU FSR / ICCR Merit Grant'
+      },
+      {
+        id: 'du-bca-bsc-cs',
+        name: 'B.Sc (Honours) Computer Science / BCA Equivalent',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 32000,
+        eligibility: 'NEB +2 with Mathematics min 60%',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'Central Govt Subsidized Fee'
+      },
+      {
+        id: 'du-bsc-hons',
+        name: 'B.Sc (Honours) Physics / Chemistry / Biotechnology',
+        degree: 'B.Sc (Hons)',
+        stream: 'Applied Sciences',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 26000,
+        eligibility: 'NEB +2 Science with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'ICCR & DU FSR Concession'
+      },
+      {
+        id: 'du-mba-fms',
+        name: 'Master of Business Administration (FMS Delhi)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 50000,
+        eligibility: 'Bachelor Degree with min 55% via FSR / ICCR',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'FMS Central Govt Subsidized Tuition'
+      },
+      {
+        id: 'du-mca',
+        name: 'Master of Computer Applications (Department of Computer Science)',
+        degree: 'MCA',
+        stream: 'Computer Applications & IT',
+        duration: '2 Years',
+        annualTuitionINR: 34000,
+        eligibility: 'Bachelor Degree with Mathematics min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'DU FSR Merit Grant'
+      },
+      {
+        id: 'du-bjmc',
+        name: 'B.A. (Honours) Journalism & Mass Communication (Delhi School of Journalism)',
+        degree: 'B.Des / BJMC',
+        stream: 'Design & Media',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 38000,
+        eligibility: 'NEB +2 any stream with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central University Subsidized Fee'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 48000, ac: 75000 },
+    messDetails: 'Subsidized central university hostel messes across North & South Campus including International Students House (ISH).',
+    facilities: ['Delhi University Central Library System', 'Foreign Students Registry (FSR) Desk', 'North & South Campus Metro Connectivity', 'International Students House'],
+    placementStats: {
+      averagePackageLPA: 11.5,
+      highestPackageLPA: 51.0,
+      topRecruiters: ['McKinsey', 'BCG', 'Bain', 'Deloitte', 'Google', 'EY'],
+      placementRatePercent: 94
+    },
+    scholarshipsAvailable: ['ICCR Scholarship Scheme (Nepal Desk)', 'DU Foreign Students Registry Merit Concession'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 380,
+      nepaliAssociation: 'Nepali Students Union Delhi University',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'DU Foreign Students Registry (fsr.du.ac.in) 2026'
+  },
+  {
+    id: 'uni-bhu-varanasi',
+    name: 'Banaras Hindu University',
+    shortName: 'BHU Varanasi',
+    slug: 'banaras-hindu-university',
+    city: 'Varanasi',
+    state: 'Uttar Pradesh',
+    established: 1916,
+    type: 'Central / Government',
+    nirfRanking: 5,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '1300 Acres',
+    officialWebsite: 'https://www.bhu.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Founded by Pandit Madan Mohan Malaviya in 1916 in Varanasi (just hours from the Nepal border), Banaras Hindu University (BHU) is an Institution of Eminence with deep historical ties to Nepal, educating generations of Nepali prime ministers, doctors, and scholars.',
+    courses: [
+      {
+        id: 'bhu-btech-ag-ft',
+        name: 'B.Tech in Food Technology / Dairy Tech / Agricultural Engineering',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 42000,
+        eligibility: 'NEB +2 Science (PCM) with min 55% (ICCR / COMPEX / BHU International Cell)',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'ICCR & COMPEX Full Scholarship Eligible'
+      },
+      {
+        id: 'bhu-bba-bcom',
+        name: 'BBA / B.Com (Honours) Financial Markets Management (FMM)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 32000,
+        eligibility: 'NEB +2 with min 50% (BHU International Student Quota)',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Subsidized Central Govt Fee'
+      },
+      {
+        id: 'bhu-bcom-hons',
+        name: 'B.Com (Honours) Faculty of Commerce',
+        degree: 'B.Com (Hons)',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 25000,
+        eligibility: 'NEB +2 with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'ICCR & Central Govt Subsidized Fee'
+      },
+      {
+        id: 'bhu-ba-llb',
+        name: 'B.A. LL.B. (Honours) Faculty of Law BHU',
+        degree: 'BA LLB',
+        stream: 'Law & Humanities',
+        duration: '5 Years',
+        annualTuitionINR: 38000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC & ICCR Legal Studies Grant'
+      },
+      {
+        id: 'bhu-bca',
+        name: 'BCA / B.Sc (Honours) Computer Science',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 30000,
+        eligibility: 'NEB +2 with Mathematics min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central University Subsidized Fee'
+      },
+      {
+        id: 'bhu-bsc-ag',
+        name: 'B.Sc (Honours) Agriculture / Science',
+        degree: 'B.Sc (Hons)',
+        stream: 'Applied Sciences',
+        duration: '4 Years',
+        annualTuitionINR: 35000,
+        eligibility: 'NEB +2 Science with min 55% (ICCR / BHU International Cell)',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'ICCR & COMPEX Full Scholarship Eligible'
+      },
+      {
+        id: 'bhu-bsc-nursing',
+        name: 'B.Sc Nursing (Institute of Medical Sciences - IMS BHU)',
+        degree: 'B.Sc Nursing',
+        stream: 'Nursing & Allied Health',
+        duration: '4 Years',
+        annualTuitionINR: 40000,
+        eligibility: 'NEB +2 Science (PCB) with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central Government Medical Subsidy'
+      },
+      {
+        id: 'bhu-bpharm',
+        name: 'B.Pharm / B.Pharm (Ayurveda) IMS BHU',
+        degree: 'B.Pharm',
+        stream: 'Pharmacy',
+        duration: '4 Years',
+        annualTuitionINR: 44000,
+        eligibility: 'NEB +2 Science (PCM/PCB) with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'ICCR & SAARC Quota'
+      },
+      {
+        id: 'bhu-mba',
+        name: 'Master of Business Administration (IM-BHU)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 48000,
+        eligibility: 'Bachelor Degree with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central University International Quota'
+      },
+      {
+        id: 'bhu-mca',
+        name: 'Master of Computer Applications (MCA)',
+        degree: 'MCA',
+        stream: 'Computer Applications & IT',
+        duration: '2 Years',
+        annualTuitionINR: 34000,
+        eligibility: 'Bachelor Degree with Mathematics min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central University International Quota'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 38000, ac: 62000 },
+    messDetails: 'Dedicated International House Complex mess in BHU Varanasi serving fresh vegetarian and non-vegetarian North Indian & Nepali meals.',
+    facilities: ['1300-Acre Lush Green Campus', 'Sir Sunderlal Hospital (IMS-BHU)', 'Sayaji Rao Gaekwad Central Library', 'International Student Hostel'],
+    placementStats: {
+      averagePackageLPA: 10.2,
+      highestPackageLPA: 42.0,
+      topRecruiters: ['IBM', 'Infosys', 'ICICI Bank', 'Deloitte', 'KPMG'],
+      placementRatePercent: 91
+    },
+    scholarshipsAvailable: ['ICCR Nepal Scholarship Scheme', 'Embassy of India COMPEX Scheme'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 410,
+      nepaliAssociation: 'BHU Nepali Students Samaj Varanasi',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'BHU International Centre Varanasi 2026'
+  },
+  {
+    id: 'uni-jmi-delhi',
+    name: 'Jamia Millia Islamia',
+    shortName: 'JMI New Delhi',
+    slug: 'jamia-millia-islamia',
+    city: 'New Delhi',
+    state: 'Delhi',
+    established: 1920,
+    type: 'Central / Government',
+    nirfRanking: 3,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '239 Acres',
+    officialWebsite: 'https://jmi.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Ranked #3 among Indian Universities by NIRF, Jamia Millia Islamia (A Central University in New Delhi) offers top-tier Faculty of Engineering & Technology, Architecture, Mass Communication (AJK MCRC), Law, and Management with a dedicated SAARC Foreign Students Advisor office.',
+    courses: [
+      {
+        id: 'jmi-btech-cse',
+        name: 'B.Tech in Computer Engineering / Civil / Mechanical',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 46000,
+        eligibility: 'NEB +2 Science (PCM) with min 55% (SAARC / Foreign National Quota)',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'SAARC Concession & ICCR Scholarship'
+      },
+      {
+        id: 'jmi-bba',
+        name: 'Bachelor of Business Administration (BBA)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 38000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Countries Fee Rebate'
+      },
+      {
+        id: 'jmi-bcom-hons',
+        name: 'B.Com (Honours)',
+        degree: 'B.Com (Hons)',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 32000,
+        eligibility: 'NEB +2 with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Countries Fee Rebate'
+      },
+      {
+        id: 'jmi-ba-llb',
+        name: 'B.A. LL.B. (Honours) Faculty of Law',
+        degree: 'BA LLB',
+        stream: 'Law & Humanities',
+        duration: '5 Years',
+        annualTuitionINR: 40000,
+        eligibility: 'NEB +2 with min 50% (SAARC Quota)',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Legal Studies Fee Rebate'
+      },
+      {
+        id: 'jmi-bca-bsc',
+        name: 'B.Sc Computer Science / BCA Track',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 Years',
+        annualTuitionINR: 35000,
+        eligibility: 'NEB +2 with Mathematics min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Countries Fee Rebate'
+      },
+      {
+        id: 'jmi-diploma-eng',
+        name: 'Diploma in Computer / Civil / Mechanical Engineering (University Polytechnic)',
+        degree: 'Diploma in Engineering',
+        stream: 'Engineering & Tech',
+        duration: '3 Years',
+        annualTuitionINR: 28000,
+        eligibility: 'SEE / 10th or +2 with min 45%',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Central Polytechnic Subsidized Fee'
+      },
+      {
+        id: 'jmi-bjmc',
+        name: 'B.A. (Hons) Mass Media / Journalism (AJK MCRC)',
+        degree: 'B.Des / BJMC',
+        stream: 'Design & Media',
+        duration: '3 Years',
+        annualTuitionINR: 42000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Countries Fee Rebate'
+      },
+      {
+        id: 'jmi-mba',
+        name: 'Master of Business Administration (MBA Full Time)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 48000,
+        eligibility: 'Bachelor Degree with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'SAARC Countries Fee Rebate'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 45000, ac: 72000 },
+    messDetails: 'Hygienic central university hostels with affordable North Indian vegetarian and non-vegetarian dining halls.',
+    facilities: ['Dr. Zakir Husain Central Library', 'AJK Mass Communication Research Centre', 'MA Pataudi Sports Complex', 'Direct Delhi Metro Magenta Line Station'],
+    placementStats: {
+      averagePackageLPA: 9.6,
+      highestPackageLPA: 48.0,
+      topRecruiters: ['Microsoft', 'Adobe', 'Samsung R&D', 'Accenture', 'L&T'],
+      placementRatePercent: 92
+    },
+    scholarshipsAvailable: ['JMI SAARC Countries Fee Concession', 'ICCR General Scholarship Scheme'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 150,
+      nepaliAssociation: 'Jamia Nepali Students Forum',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'Office of the Foreign Students Advisor, JMI 2026'
+  },
+  {
+    id: 'uni-jnu-delhi',
+    name: 'Jawaharlal Nehru University',
+    shortName: 'JNU New Delhi',
+    slug: 'jawaharlal-nehru-university',
+    city: 'New Delhi',
+    state: 'Delhi',
+    established: 1969,
+    type: 'Central / Government',
+    nirfRanking: 2,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '1000 Acres',
+    officialWebsite: 'https://www.jnu.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Ranked #2 in India by NIRF (University Category), Jawaharlal Nehru University (JNU) in New Delhi is globally acclaimed for its School of Engineering, School of Computer & Systems Sciences, International Studies (SIS), Biotechnology, and Economics.',
+    courses: [
+      {
+        id: 'jnu-btech-cse',
+        name: 'B.Tech in Computer Science & Engineering (School of Engineering)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 48000,
+        eligibility: 'NEB +2 Science (PCM) with min 60% (DASA / ICCR / SAARC Nationals)',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'ICCR Scholarship & Central Govt Subsidized Fee'
+      },
+      {
+        id: 'jnu-mba',
+        name: 'MBA (Atal Bihari Vajpayee School of Management and Entrepreneurship)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 50000,
+        eligibility: 'Bachelor Degree with min 55% (SAARC / Foreign Nationals)',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'SAARC Student Tuition Concession'
+      },
+      {
+        id: 'jnu-mca',
+        name: 'Master of Computer Applications (MCA)',
+        degree: 'MCA',
+        stream: 'Computer Applications & IT',
+        duration: '2 Years',
+        annualTuitionINR: 28000,
+        eligibility: 'Bachelor Degree with Mathematics/Computer Science min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'SAARC Student Tuition Concession'
+      },
+      {
+        id: 'jnu-mtech',
+        name: 'M.Tech in Computer Science & Technology / Data Science',
+        degree: 'M.Tech',
+        stream: 'Engineering & Tech',
+        duration: '2 Years',
+        annualTuitionINR: 32000,
+        eligibility: 'B.Tech / M.Sc with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'ICCR & JNU SAARC Concession'
+      },
+      {
+        id: 'jnu-msc',
+        name: 'M.Sc in Biotechnology / Life Sciences / Physics',
+        degree: 'M.Sc',
+        stream: 'Applied Sciences',
+        duration: '2 Years',
+        annualTuitionINR: 25000,
+        eligibility: 'B.Sc with min 55%',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Central Govt Subsidized Fee'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 42000, ac: 68000 },
+    messDetails: '18 residential hostels (including Mahanadi & Yamuna hostels) with student-run cooperative messes.',
+    facilities: ['9-Storey Dr. B.R. Ambedkar Central Library', '1000-Acre Aravalli Ridge Campus', 'Atal Bihari Vajpayee School of Management', '24/7 Health Center'],
+    placementStats: {
+      averagePackageLPA: 11.0,
+      highestPackageLPA: 46.0,
+      topRecruiters: ['Google', 'Amazon', 'Cisco', 'World Bank', 'UNDP', 'IBM'],
+      placementRatePercent: 93
+    },
+    scholarshipsAvailable: ['ICCR Silver Jubilee & General Scholarship', 'SAARC Merit Fee Waiver'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 140,
+      nepaliAssociation: 'JNU Nepali Students Collective',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'JNU International Students Office 2026'
+  },
+  {
+    id: 'uni-iisc-bangalore',
+    name: 'Indian Institute of Science',
+    shortName: 'IISc Bengaluru',
+    slug: 'indian-institute-of-science-bengaluru',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    established: 1909,
+    type: 'Central / Government',
+    nirfRanking: 1,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '400 Acres',
+    officialWebsite: 'https://iisc.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Ranked #1 University in India by NIRF since inception, the Indian Institute of Science (IISc) Bengaluru is India’s flagship institution for advanced scientific and technological research and undergraduate/postgraduate STEM education.',
+    courses: [
+      {
+        id: 'iisc-btech-math',
+        name: 'B.Tech in Mathematics and Computing / B.Sc (Research)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 200000,
+        eligibility: 'NEB +2 Science (PCM) with top merit + entrance qualification',
+        minPercentageNEB: 75,
+        scholarshipUpTo: 'IISc International Fellowship & ICCR Stipend'
+      },
+      {
+        id: 'iisc-mtech-ai',
+        name: 'M.Tech in Artificial Intelligence & Computer Science',
+        degree: 'M.Tech',
+        stream: 'Engineering & Tech',
+        duration: '2 Years',
+        annualTuitionINR: 150000,
+        eligibility: 'B.E. / B.Tech in relevant discipline with min 65%',
+        minPercentageNEB: 65,
+        scholarshipUpTo: 'Monthly Research Assistantship'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 52000, ac: 80000 },
+    messDetails: 'Five large dining halls (A, B, C, D & E messes) offering North Indian vegetarian, South Indian, and non-vegetarian menus.',
+    facilities: ['Supercomputer Education and Research Centre (SERC)', 'J.R.D. Tata Memorial Library', 'Centre for Nano Science and Engineering', 'Office of International Relations'],
+    placementStats: {
+      averagePackageLPA: 28.0,
+      highestPackageLPA: 86.0,
+      topRecruiters: ['NVIDIA', 'Google DeepMind', 'Microsoft Research', 'Qualcomm', 'Apple', 'Texas Instruments'],
+      placementRatePercent: 98
+    },
+    scholarshipsAvailable: ['IISc International Student Fellowship', 'ICCR & COMPEX STEM Grants'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 45,
+      nepaliAssociation: 'IISc Nepali Researchers & Students Network',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'IISc Office of International Relations 2026'
+  },
+  {
+    id: 'uni-bits-pilani',
+    name: 'Birla Institute of Technology and Science (BITS Pilani)',
+    shortName: 'BITS Pilani',
+    slug: 'bits-pilani',
+    city: 'Pilani',
+    state: 'Rajasthan',
+    established: 1964,
+    type: 'Deemed University',
+    nirfRanking: 19,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '328 Acres',
+    officialWebsite: 'https://www.bits-pilani.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'An Institution of Eminence renowned for its Practice School internship program, zero-attendance flexibility, startup culture, and International Student Admissions (ISA) track welcoming Nepali students with SAT/NEB high merit.',
+    courses: [
+      {
+        id: 'bits-be-cse',
+        name: 'B.E. (Honours) Computer Science / Electronics',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 485000,
+        eligibility: 'NEB +2 Science (PCM) min 75% (International Student Admissions Scheme)',
+        minPercentageNEB: 75,
+        scholarshipUpTo: '15% to 80% BITS International Merit Tuition Waiver'
+      },
+      {
+        id: 'bits-bpharm',
+        name: 'B.Pharm (Honours)',
+        degree: 'B.Pharm',
+        stream: 'Pharmacy',
+        duration: '4 Years',
+        annualTuitionINR: 440000,
+        eligibility: 'NEB +2 Science (PCM/PCB) with min 70%',
+        minPercentageNEB: 70,
+        scholarshipUpTo: 'Up to 50% ISA Merit Scholarship'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 64000, ac: 98000 },
+    messDetails: 'Fully residential Bhawan messes with high-nutrition North & South Indian menus and night canteens.',
+    facilities: ['Practice School Corporate Internship System', 'Center for Entrepreneurial Leadership', 'Clock Tower Central Library', 'Student Activity Center (SAC)'],
+    placementStats: {
+      averagePackageLPA: 20.7,
+      highestPackageLPA: 60.75,
+      topRecruiters: ['Google', 'Atlassian', 'Uber', 'Goldman Sachs', 'Amazon', 'Flipkart'],
+      placementRatePercent: 96
+    },
+    scholarshipsAvailable: ['BITS International Student Admissions (ISA) Merit Waiver (15%–80%)', 'Semester Performance Scholarship'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 85,
+      nepaliAssociation: 'BITS Nepali Students Association',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'BITS Pilani International Admissions 2026'
+  },
+  {
+    id: 'uni-amu-aligarh',
+    name: 'Aligarh Muslim University',
+    shortName: 'AMU Aligarh',
+    slug: 'aligarh-muslim-university',
+    city: 'Aligarh',
+    state: 'Uttar Pradesh',
+    established: 1920,
+    type: 'Central / Government',
+    nirfRanking: 8,
+    naacGrade: 'A+',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '1155 Acres',
+    officialWebsite: 'https://www.amu.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Ranked #8 among Top Indian Universities by NIRF, Aligarh Muslim University (AMU) is a historic residential Central University in Uttar Pradesh offering Zakir Husain College of Engineering & Technology (ZHCET), Jawaharlal Nehru Medical College, Law, and Commerce.',
+    courses: [
+      {
+        id: 'amu-btech-cse',
+        name: 'B.Tech in Computer Engineering / Electrical / Civil (ZHCET)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 45000,
+        eligibility: 'NEB +2 Science (PCM) with min 55% (Foreign Nationals / SAARC Quota)',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'SAARC Subsidized Fee & ICCR Scholarship'
+      },
+      {
+        id: 'amu-bba',
+        name: 'Bachelor of Business Administration / Management Studies',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 34000,
+        eligibility: 'NEB +2 with min 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Central University SAARC Fee Concession'
+      },
+      {
+        id: 'amu-bcom',
+        name: 'B.Com (Honours) Faculty of Commerce',
+        degree: 'B.Com (Hons)',
+        stream: 'Management',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 28000,
+        eligibility: 'NEB +2 with min 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Central University SAARC Fee Concession'
+      },
+      {
+        id: 'amu-ba-llb',
+        name: 'B.A. LL.B. (5-Year Integrated Faculty of Law)',
+        degree: 'BA LLB',
+        stream: 'Law & Humanities',
+        duration: '5 Years',
+        annualTuitionINR: 36000,
+        eligibility: 'NEB +2 with min 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Central University SAARC Fee Concession'
+      },
+      {
+        id: 'amu-bca-cs',
+        name: 'B.Sc (Honours) Computer Applications / BCA Track',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 / 4 Years',
+        annualTuitionINR: 32000,
+        eligibility: 'NEB +2 with Mathematics min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Central University SAARC Fee Concession'
+      },
+      {
+        id: 'amu-diploma-eng',
+        name: 'Diploma in Engineering (University Polytechnic AMU)',
+        degree: 'Diploma in Engineering',
+        stream: 'Engineering & Tech',
+        duration: '3 Years',
+        annualTuitionINR: 26000,
+        eligibility: 'SEE / 10th or +2 with min 45%',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Central University Subsidized Fee'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 35000, ac: 58000 },
+    messDetails: 'Traditional Hall of Residence dining halls with affordable, high-quality vegetarian and non-vegetarian meals.',
+    facilities: ['Maulana Azad Library (14+ Lakh Books)', 'Zakir Husain College of Engineering & Tech', 'JN Medical College Hospital', 'International Students Cell'],
+    placementStats: {
+      averagePackageLPA: 8.8,
+      highestPackageLPA: 38.0,
+      topRecruiters: ['Siemens', 'L&T', 'TCS', 'Wipro', 'Amazon', 'Axis Bank'],
+      placementRatePercent: 89
+    },
+    scholarshipsAvailable: ['ICCR Nepal Scholarship Scheme', 'AMU SAARC Student Concession'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 120,
+      nepaliAssociation: 'AMU Nepali Students Association',
+      equivalenceSupport: true,
+      borderPickupAvailable: false
+    },
+    isSampleData: true,
+    dataSource: 'AMU International Students Cell 2026'
+  },
+  {
+    id: 'uni-kiit-bhubaneswar',
+    name: 'Kalinga Institute of Industrial Technology',
+    shortName: 'KIIT Bhubaneswar',
+    slug: 'kiit-bhubaneswar',
+    city: 'Bhubaneswar',
+    state: 'Odisha',
+    established: 1992,
+    type: 'Deemed University',
+    nirfRanking: 15,
+    naacGrade: 'A++',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '700+ Acres',
+    officialWebsite: 'https://kiit.ac.in',
+    verifiedStatus: true,
+    verifiedDate: '2026-03-12',
+    overview: 'Ranked #15 among Indian Universities by NIRF and recognized as an Institution of Eminence, KIIT Deemed to be University in Bhubaneswar hosts one of the largest and most vibrant Nepali student communities in Eastern India (600+ Nepali students).',
+    courses: [
+      {
+        id: 'kiit-btech-cse',
+        name: 'B.Tech in Computer Science & Engineering',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 225000,
+        eligibility: 'NEB +2 Science (PCM) with min 60% aggregate',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'KIIT SAARC Nepal Merit Scholarship (up to 50%)',
+        seatsQuota: 'Dedicated Nepal & SAARC Admission Desk'
+      },
+      {
+        id: 'kiit-bba',
+        name: 'Bachelor of Business Administration (BBA) / BCA',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 155000,
+        eligibility: 'NEB +2 any stream with min 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: '30% SAARC Tuition Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 65000, ac: 110000 },
+    messDetails: 'Dedicated International Hostel messes serving authentic Nepali, North Indian, and continental meals daily.',
+    facilities: ['2600-Bed KIMS Super Specialty Hospital', '18 World-Class Sports Complexes & Olympic Stadiums', 'Central Rose Garden & 30+ Food Courts', 'Dedicated Nepal Relations Officer'],
+    placementStats: {
+      averagePackageLPA: 8.5,
+      highestPackageLPA: 63.0,
+      topRecruiters: ['Amazon', 'Deloitte', 'HighRadius', 'Microsoft', 'Accenture', 'Cognizant'],
+      placementRatePercent: 93
+    },
+    scholarshipsAvailable: ['KIIT SAARC Merit Scholarship for Nepal', 'Embassy of India COMPEX / ICCR Partner'],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 620,
+      nepaliAssociation: 'KIIT Nepali Student Society (KNSS)',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'KIIT International Relations Office 2026'
+  },
+  ...EXPANDED_REGIONAL_UNIVERSITIES
 ];
 
-export const INITIAL_SCHOLARSHIPS: Scholarship[] = [
-  {
-    id: 'sch-compex-embassy',
-    title: 'COMPEX Scholarship Scheme 2026',
-    provider: 'Embassy of India, Kathmandu (Education Wing)',
-    type: 'Embassy of India Scheme',
-    coverage: 'Full Tuition + Living + Stipend',
-    fundingAmount: '100% Tuition + Monthly Stipend (₹6,000 - ₹8,000/mo) + Hostel Allowance',
-    eligibleNationalities: ['Nepali Citizens Only'],
-    eligibleCourses: ['B.Tech / B.E', 'MBBS / BDS', 'B.Sc Agriculture', 'B.Pharm', 'B.Sc Forestry / Dairy Tech', 'B.V.Sc'],
-    eligibilityCriteria: [
-      'Must be a bona fide Nepali citizen with valid citizenship or passport.',
-      'Completed Class 12 / NEB (Science stream) with minimum 60% aggregate in Physics, Chemistry & Mathematics/Biology.',
-      'Must appear and qualify for the competitive COMPEX Examination conducted by Embassy of India in Kathmandu, Pokhara, Birgunj, or Biratnagar.',
-      'Age between 17 and 22 years at time of admission.'
-    ],
-    requiredDocuments: [
-      'Class 10 (SEE) Marksheet and Character Certificate',
-      'Class 12 (NEB) Transcript and Provisional Certificate',
-      'Nepali Citizenship Certificate (or Valid Nepali Passport)',
-      'Passport size photographs in specified format',
-      'Embassy Online Application Form printout'
-    ],
-    applicationOpeningDate: '2026-05-15',
-    applicationClosingDate: '2026-06-30',
-    officialLink: 'https://www.indembkathmandu.gov.in',
-    status: 'Upcoming',
-    verifiedDate: '2026-03-01',
-    description: 'The most prestigious and sought-after scholarship for Nepali students pursuing undergraduate professional degrees in top Indian government institutions, IITs, NITs, and central medical colleges. Covers full tuition, hostel charges, and monthly pocket allowance.',
-    isSampleData: true,
-    officialSource: 'Embassy of India, Kathmandu Official Notification 2026'
-  },
-  {
-    id: 'sch-iccr-general',
-    title: 'ICCR Scholarship Scheme (Nepal Desk)',
-    provider: 'Indian Council for Cultural Relations (ICCR), Govt. of India',
-    type: 'Indian Government (ICCR)',
-    coverage: 'Full Tuition + Living + Stipend',
-    fundingAmount: '100% Tuition Waiver + Monthly Living Allowance (₹7,500 - ₹12,000) + Contingent Grant',
-    eligibleNationalities: ['Nepali Citizens'],
-    eligibleCourses: ['B.Tech', 'BBA', 'BCA', 'B.Sc Sciences', 'B.A / B.Com', 'M.Tech', 'MBA', 'PhD Programs'],
-    eligibilityCriteria: [
-      'Nepali citizen with valid passport/citizenship certificate.',
-      'Minimum 60% marks in NEB +2 for Bachelor courses, or 55% in Bachelor for Master courses.',
-      'Sound physical health (medical fitness certificate required).',
-      'Proficiency in English (tested via brief essay on the A2A ICCR portal).'
-    ],
-    requiredDocuments: [
-      'Academic transcripts of all completed qualifications (SEE & +2)',
-      'Valid Nepali Passport',
-      'Medical fitness certificate certified by authorized physician',
-      'Letter of Recommendation / Reference letter from school/college principal',
-      'Brief 500-word Statement of Purpose (SOP)'
-    ],
-    applicationOpeningDate: '2026-02-10',
-    applicationClosingDate: '2026-04-30',
-    officialLink: 'https://a2ascholarships.iccr.gov.in',
-    status: 'Open',
-    verifiedDate: '2026-02-15',
-    description: 'Offered by the Ministry of External Affairs, India through ICCR. Thousands of Nepali scholars have completed undergraduate, postgraduate and doctoral research in premier Indian central and state universities under this flagship friendship initiative.',
-    isSampleData: true,
-    officialSource: 'ICCR A2A Portal 2026 Bulletin'
-  },
-  {
-    id: 'sch-golden-jubilee',
-    title: 'Golden Jubilee Scholarship Scheme',
-    provider: 'Government of India (Embassy of India, Kathmandu)',
-    type: 'Embassy of India Scheme',
-    coverage: 'Fixed Grant / Allowance',
-    fundingAmount: 'Rs. 4,000 to Rs. 6,000 per month (NPR) disbursed directly to student bank account',
-    eligibleNationalities: ['Nepali Citizens'],
-    eligibleCourses: ['MBBS / BDS', 'B.E / B.Tech', 'General Degree Courses (BBA, BCA, BSc, BA)'],
-    eligibilityCriteria: [
-      'Regular full-time student studying in 1st year of Bachelor degree in India or Nepal.',
-      'Secured at least 70% marks in Class 12 / NEB (for MBBS/BE) or 60% (for general degrees).',
-      'Family annual income less than NPR 2,00,000 per annum (income certificate verified by CDO / local municipality).'
-    ],
-    requiredDocuments: [
-      'Citizenship certificate of student and father/mother',
-      'Income certificate from local municipality / ward office',
-      'College Bonafide student letter confirming 1st year enrollment',
-      'Class 10 and 12 marksheets and character certificates'
-    ],
-    applicationOpeningDate: '2026-10-01',
-    applicationClosingDate: '2026-11-30',
-    officialLink: 'https://www.indembkathmandu.gov.in',
-    status: 'Upcoming',
-    verifiedDate: '2026-01-20',
-    description: 'Initiated to celebrate 50 years of India-Nepal economic cooperation. Provides financial stipend grants to 200 deserving and meritorious Nepali students from all 7 provinces of Nepal every year.',
-    isSampleData: true,
-    officialSource: 'Indian Embassy Kathmandu Education Notice'
-  },
-  {
-    id: 'sch-sharda-saarc',
-    title: 'Sharda University SAARC Special Scholarship',
-    provider: 'Sharda University International Division',
-    type: 'University SAARC Merit',
-    coverage: '25-50% Tuition Waiver',
-    fundingAmount: '20% to 50% deduction on annual tuition fee across all 4 years of study',
-    eligibleNationalities: ['Nepal', 'Bhutan', 'Bangladesh', 'Sri Lanka'],
-    eligibleCourses: ['B.Tech CSE/AI', 'BBA', 'BCA', 'B.Sc Nursing', 'B.Pharm', 'Biotechnology', 'MBA'],
-    eligibilityCriteria: [
-      'Nepali citizen with NEB +2 marksheet.',
-      'Tier 1 (50% waiver): NEB aggregate 85% or above.',
-      'Tier 2 (30% waiver): NEB aggregate 75% to 84.9%.',
-      'Tier 3 (20% waiver): NEB aggregate 60% to 74.9%.'
-    ],
-    requiredDocuments: [
-      'Class 10 (SEE) & Class 12 (NEB) Transcripts',
-      'Citizenship certificate copy',
-      'UniSathi Verified Application Registration'
-    ],
-    applicationOpeningDate: '2026-01-15',
-    applicationClosingDate: '2026-08-15',
-    officialLink: 'https://sharda.ac.in/international-scholarships',
-    status: 'Open',
-    verifiedDate: '2026-03-01',
-    description: 'Guaranteed automatic SAARC tuition fee concession applied directly on the annual fee voucher for verified applicants from Nepal throughout the entire normal duration of the academic course.',
-    isSampleData: true,
-    officialSource: 'Sharda University International Prospectus 2026'
-  },
-  {
-    id: 'sch-cu-cucet-nepal',
-    title: 'Chandigarh University CUCET Nepal Merit Award',
-    provider: 'Chandigarh University',
-    type: 'University SAARC Merit',
-    coverage: '25-50% Tuition Waiver',
-    fundingAmount: 'Up to 50% tuition waiver based on CUCET online assessment',
-    eligibleNationalities: ['Nepali Citizens'],
-    eligibleCourses: ['All Engineering', 'BBA/MBA', 'BCA', 'B.Sc Nursing', 'Hotel Management'],
-    eligibilityCriteria: [
-      'Appearance in free online CUCET test or direct +2 score verification.',
-      'Above 90% in +2: 50% scholarship.',
-      '80% - 90% in +2: 40% scholarship.',
-      '70% - 79.9% in +2: 30% scholarship.'
-    ],
-    requiredDocuments: [
-      '+2 Marksheet or Internet Copy of Result',
-      'Nepali Citizenship or Passport'
-    ],
-    applicationOpeningDate: '2026-01-01',
-    applicationClosingDate: '2026-07-31',
-    officialLink: 'https://cuchd.in/scholarships',
-    status: 'Open',
-    verifiedDate: '2026-03-05',
-    description: 'Special quota reserved for students from Nepal with transparent slabs tied to class 12 performance or online aptitude evaluation.',
-    isSampleData: true,
-    officialSource: 'CU International Admissions Board 2026'
-  }
-];
+export const INITIAL_SCHOLARSHIPS: Scholarship[] = VERIFIED_SCHOLARSHIPS_CATALOG;
 
-export const INITIAL_MENTORS: SeniorMentor[] = [
-  {
-    id: 'mentor-1',
-    name: 'Aarav Sharma',
-    fromCityNepal: 'Pokhara, Kaski',
-    currentUniversity: 'Vellore Institute of Technology (VIT Vellore)',
-    universityId: 'uni-vit-vellore',
-    course: 'B.Tech Computer Science & Engineering',
-    yearOfStudy: '3rd Year',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    verifiedBadge: true,
-    languages: ['Nepali', 'English', 'Hindi'],
-    helpfulAnswersCount: 42,
-    about: 'Namaste! I joined VIT from SOS Hermann Gmeiner School Pokhara. Happy to help junior sathi with hostel selection, math prerequisites, and food adjustments.',
-    contactConsentGiven: true
-  },
-  {
-    id: 'mentor-2',
-    name: 'Pooja Thapa',
-    fromCityNepal: 'Kathmandu (Baneshwor)',
-    currentUniversity: 'Manipal Academy of Higher Education (MAHE)',
-    universityId: 'uni-mahe-manipal',
-    course: 'B.Sc Nursing',
-    yearOfStudy: 'Final Year (4th Year)',
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80',
-    verifiedBadge: true,
-    languages: ['Nepali', 'Newari', 'English', 'Hindi'],
-    helpfulAnswersCount: 56,
-    about: 'Representing Manipal Nepali Society. Can guide about clinical postings, hospital environment in Manipal, and TU equivalence procedure after graduation.',
-    contactConsentGiven: true
-  },
-  {
-    id: 'mentor-3',
-    name: 'Bibek Adhikari',
-    fromCityNepal: 'Biratnagar, Morang',
-    currentUniversity: 'Chandigarh University (CU)',
-    universityId: 'uni-chandigarh-cu',
-    course: 'B.Tech Artificial Intelligence',
-    yearOfStudy: '2nd Year',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-    verifiedBadge: true,
-    languages: ['Nepali', 'Bhojpuri', 'Hindi', 'English'],
-    helpfulAnswersCount: 38,
-    about: 'I travelled by train from Jogbani/Biratnagar straight to Ambala/Chandigarh. Can help you with travel routes, budget planning, and CUCET scholarship tricks!',
-    contactConsentGiven: true
-  },
-  {
-    id: 'mentor-4',
-    name: 'Anusha Shrestha',
-    fromCityNepal: 'Chitwan (Bharatpur)',
-    currentUniversity: 'Sharda University',
-    universityId: 'uni-sharda-greaternoida',
-    course: 'BBA Global Business',
-    yearOfStudy: '3rd Year',
-    avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80',
-    verifiedBadge: true,
-    languages: ['Nepali', 'English', 'Hindi'],
-    helpfulAnswersCount: 29,
-    about: 'General Secretary of NSAS (Nepali Students Association at Sharda). Reach out for metro access, hostel safety, SAARC fee waiver confirmation, and Dashain leaves!',
-    contactConsentGiven: true
-  },
-  {
-    id: 'mentor-5',
-    name: 'Rohan Poudel',
-    fromCityNepal: 'Lalitpur (Patan)',
-    currentUniversity: 'Christ (Deemed to be University) Bangalore',
-    universityId: 'uni-christ-bangalore',
-    course: 'BCA (Computer Applications)',
-    yearOfStudy: 'Final Year',
-    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
-    verifiedBadge: true,
-    languages: ['Nepali', 'English', 'Hindi'],
-    helpfulAnswersCount: 31,
-    about: 'Studying in the heart of Bengaluru. Happy to guide on Bangalore life, PG vs hostel choices, tech internships, and tech meetups in the city.',
-    contactConsentGiven: true
-  }
-];
+export const INITIAL_MENTORS: SeniorMentor[] = [];
 
-export const INITIAL_COMMUNITY_QA: QuestionAnswer[] = [
-  {
-    id: 'qa-1',
-    question: 'Do Nepali students require a student visa to study in Indian universities?',
-    category: 'Admission & Visas',
-    askedBy: 'Suman K. (Kathmandu)',
-    askedDate: '2026-03-08',
-    answers: [
-      {
-        id: 'ans-1',
-        mentorName: 'Aarav Sharma',
-        mentorUni: 'VIT Vellore',
-        mentorFrom: 'Pokhara',
-        answerText: 'No student visa is needed! Under the 1950 Indo-Nepal Friendship Treaty, Nepali citizens have full freedom to travel, live, and study in India without a visa. You only need your original Nepali Citizenship Certificate or valid Nepali Passport as proof of nationality when registering at the university.',
-        answeredDate: '2026-03-09',
-        isVerifiedStudent: true,
-        upvotes: 48
-      }
-    ]
-  },
-  {
-    id: 'qa-2',
-    question: 'How do we get Tribhuvan University (TU) equivalence for an Indian B.Tech / MBBS / BBA degree when returning to Nepal?',
-    category: 'NEB Equivalence',
-    askedBy: 'Priyanka B. (Butwal)',
-    askedDate: '2026-03-04',
-    answers: [
-      {
-        id: 'ans-2',
-        mentorName: 'Pooja Thapa',
-        mentorUni: 'MAHE Manipal',
-        mentorFrom: 'Kathmandu',
-        answerText: 'TU Curriculum Development Centre (CDC) at Kirtipur provides equivalence for UGC and AICTE recognized Indian universities. Ensure your chosen Indian university is NAAC accredited and UGC recognized (all universities listed on UniSathi are verified for this). After graduation, submit your transcript, migration certificate, and provisional certificate to TU CDC.',
-        answeredDate: '2026-03-05',
-        isVerifiedStudent: true,
-        upvotes: 39
-      }
-    ]
-  },
-  {
-    id: 'qa-3',
-    question: 'How can parents send money from Nepal to India for college fees and monthly pocket money?',
-    category: 'Fees & Scholarships',
-    askedBy: 'Dipesh M. (Dharan)',
-    askedDate: '2026-02-26',
-    answers: [
-      {
-        id: 'ans-3',
-        mentorName: 'Bibek Adhikari',
-        mentorUni: 'Chandigarh University',
-        mentorFrom: 'Biratnagar',
-        answerText: 'For tuition fees: Parents can pay directly through any Nepali commercial bank (e.g. Nabil, Nepal SBI, Global IME) via Swift or Indo-Nepal remittance against your official college Admission Offer Letter. For monthly expenses: Open an Indian bank account (SBI/HDFC on campus using Nepali passport/citizenship) or use an SCT/NPR debit card directly at Indian ATMs (withdraws in INR seamlessly at official 1.60 rate!).',
-        answeredDate: '2026-02-27',
-        isVerifiedStudent: true,
-        upvotes: 52
-      }
-    ]
-  },
-  {
-    id: 'qa-4',
-    question: 'How is the food in hostels? Are Nepali dishes like dal-bhat-tarkari available?',
-    category: 'Food & Culture',
-    askedBy: 'Archana S. (Hetauda)',
-    askedDate: '2026-03-01',
-    answers: [
-      {
-        id: 'ans-4',
-        mentorName: 'Anusha Shrestha',
-        mentorUni: 'Sharda University',
-        mentorFrom: 'Chitwan',
-        answerText: 'In North Indian universities (Delhi NCR, Punjab), the mess food is 90% identical to Nepali food—steamed rice, roti, seasonal sabzi, dal, curd, and paneer. South Indian campuses (VIT, Manipal) have dedicated North Indian mess counters where rice and roti are served every meal. Plus, near campus there are Nepali cafes run by fellow Nepalis!',
-        answeredDate: '2026-03-02',
-        isVerifiedStudent: true,
-        upvotes: 34
-      }
-    ]
-  }
-];
+export const INITIAL_COMMUNITY_QA: QuestionAnswer[] = [];
 
 export const INITIAL_USER: UserAccount = {
-  id: 'usr-demo-nepali',
-  name: 'Kshitiz Bhandari',
-  email: 'kshitiz.bhandari@gmail.com',
-  phone: '+977 9841234567',
+  id: '',
+  userIdCode: '',
+  name: '',
+  email: '',
+  phone: '',
   role: 'student',
-  cityInNepal: 'Kathmandu',
-  currentEducation: 'NEB +2 Science (Class 12 - 2026 Batch)',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-  savedUniversityIds: ['uni-vit-vellore', 'uni-chandigarh-cu'],
-  savedScholarshipIds: ['sch-compex-embassy', 'sch-sharda-saarc'],
-  compareListIds: ['uni-vit-vellore', 'uni-chandigarh-cu', 'uni-sharda-greaternoida'],
-  savedMatchProfile: {
-    studentName: 'Kshitiz Bhandari',
-    nationality: 'Nepali',
-    currentQualification: 'NEB +2 Science',
-    percentage: 76.5,
-    preferredDegree: 'B.Tech',
-    preferredStream: 'Engineering & Tech',
-    preferredStates: ['Tamil Nadu', 'Punjab', 'Uttar Pradesh'],
-    annualTuitionBudgetINR: 200000,
-    hostelPreference: 'Non-AC',
-    englishTestStatus: 'None / Not Appeared',
-    scholarshipNeed: 'High Priority',
-    careerInterests: ['Computer Science', 'Artificial Intelligence', 'Software Development']
-  },
-  inquiries: [
-    {
-      id: 'inq-2026-001',
-      userId: 'usr-demo-nepali',
-      studentName: 'Kshitiz Bhandari',
-      studentEmail: 'kshitiz.bhandari@gmail.com',
-      studentPhone: '+977 9841234567',
-      permanentAddressNepal: 'Ward 4, Baluwatar, Kathmandu, Bagmati Province',
-      selectedUniversityId: 'uni-vit-vellore',
-      selectedUniversityName: 'Vellore Institute of Technology (VIT)',
-      selectedCourseId: 'vit-btech-cse',
-      selectedCourseName: 'B.Tech in Computer Science & Engineering',
-      currentQualification: 'NEB +2 Science (PCM)',
-      marksPercentage: 76.5,
-      status: 'Documents Under Review',
-      counselorNotes: 'Counselor Ankit has checked your SEE marksheet and confirmed eligibility for the 25% SAARC Merit slab. Waiting on final migration certificate upload.',
-      documents: [
-        { id: 'doc-see', name: 'SEE / Class 10 Marksheet', description: 'Certified copy of SEE marksheet', required: true, status: 'Verified', fileName: 'Kshitiz_SEE_Marksheet.pdf', fileSize: '1.2 MB', uploadedAt: '2026-03-01' },
-        { id: 'doc-12-trans', name: 'Class 12 (NEB) Transcript', description: 'Transcript showing PCM marks', required: true, status: 'Uploaded', fileName: 'Kshitiz_NEB_Grade12_Transcript.pdf', fileSize: '2.1 MB', uploadedAt: '2026-03-02' },
-        { id: 'doc-cit', name: 'Nepali Citizenship Certificate', description: 'Front & back scan of Nagarikta', required: true, status: 'Verified', fileName: 'Citizenship_Card_Scan.pdf', fileSize: '980 KB', uploadedAt: '2026-03-01' },
-        { id: 'doc-photo', name: 'Passport Size Photo (White Background)', description: 'Recent color photograph', required: true, status: 'Uploaded', fileName: 'PP_Photo_Kshitiz.jpg', fileSize: '450 KB', uploadedAt: '2026-03-02' },
-        { id: 'doc-migr', name: 'NEB Migration Certificate', description: 'Required for official admission registration', required: true, status: 'Not Uploaded' }
-      ],
-      missingDocumentsCount: 1,
-      createdAt: '2026-03-01T10:30:00Z',
-      updatedAt: '2026-03-12T14:15:00Z',
-      consentGiven: true
-    }
-  ],
-  isVerified: true
+  cityInNepal: '',
+  address: '',
+  currentEducation: '',
+  qualification: '',
+  courseInterest: '',
+  isProfileComplete: false,
+  avatar: '',
+  savedUniversityIds: [],
+  savedScholarshipIds: [],
+  compareListIds: [],
+  inquiries: [],
+  isVerified: false
 };
+

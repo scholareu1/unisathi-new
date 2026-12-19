@@ -1,38 +1,142 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Compass, 
   Layers, 
   Award, 
   Sparkles, 
   Users, 
-  FileText, 
-  Menu, 
-  X, 
-  ShieldCheck, 
   User as UserIcon,
   HelpCircle,
-  PhoneCall
+  ChevronDown,
+  Search
 } from 'lucide-react';
-import { UniSathiLogo } from './UniSathiLogo.tsx';
-import { CurrencyToggle } from './CurrencyToggle.tsx';
-import { useUniSathi, NavigationTab } from '../context/UniSathiContext.tsx';
+import { UniKhojLogo } from './UniKhojLogo.tsx';
+import { useUniKhoj, NavigationTab } from '../context/UniKhojContext.tsx';
+import { NotificationCenter } from './NotificationCenter.tsx';
+import { GLOBAL_TAB_RESET_EVENT } from '../utils/navigationReset.ts';
+
+import { SearchOverlayModal } from './SearchOverlayModal.tsx';
+
+const HamburgerMorphIcon: React.FC<{ isOpen: boolean }> = ({ isOpen }) => (
+  <span
+    data-testid="hamburger-morph-icon"
+    data-state={isOpen ? 'open' : 'closed'}
+    aria-hidden="true"
+    className="relative flex items-center justify-center w-5 h-5 pointer-events-none"
+  >
+    <span
+      data-testid="hamburger-bar-top"
+      className="hamburger-morph-bar"
+      style={{
+        transform: isOpen
+          ? 'translate3d(0, 0, 0) rotate(45deg)'
+          : 'translate3d(0, -5.5px, 0) rotate(0deg)'
+      }}
+    />
+    <span
+      data-testid="hamburger-bar-middle"
+      className="hamburger-morph-bar"
+      style={{
+        opacity: isOpen ? 0 : 1,
+        transform: isOpen
+          ? 'translate3d(0, 0, 0) scaleX(0.2)'
+          : 'translate3d(0, 0, 0) scaleX(1)'
+      }}
+    />
+    <span
+      data-testid="hamburger-bar-bottom"
+      className="hamburger-morph-bar"
+      style={{
+        transform: isOpen
+          ? 'translate3d(0, 0, 0) rotate(-45deg)'
+          : 'translate3d(0, 5.5px, 0) rotate(0deg)'
+      }}
+    />
+  </span>
+);
 
 export const Navbar: React.FC<{ 
   onOpenContact: () => void;
   onOpenAbout: () => void;
   onOpenCareerChat: () => void;
   onOpenAuth: () => void;
-}> = ({ onOpenContact, onOpenAbout, onOpenCareerChat, onOpenAuth }) => {
+  onOpenStory?: (index?: number) => void;
+  setCurrentStoryIndex?: (index: number) => void;
+  setIsStoryModalOpen?: (open: boolean) => void;
+}> = ({
+  onOpenCareerChat,
+  onOpenAuth,
+  onOpenStory,
+  setCurrentStoryIndex,
+  setIsStoryModalOpen
+}) => {
   const { 
     activeTab, 
-    setActiveTab, 
+    handleNavTabClick,
+    navigateToHome,
     compareList, 
-    currentUser, 
-    isAdmin, 
-    toggleAdminMode 
-  } = useUniSathi();
+    currentUser,
+    stories
+  } = useUniKhoj();
+  const hasActiveStories = Array.isArray(stories) && stories.length > 0;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
+  const [touchStartPos, setTouchStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [touchDelta, setTouchDelta] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  // Dismiss hamburger menu smoothly when pressing Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
+  // Close navbar drawer and search overlay on any universal tab reset-to-root event
+  useEffect(() => {
+    const handleTabReset = () => {
+      setMobileMenuOpen(false);
+      setIsSearchOverlayOpen(false);
+    };
+    window.addEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
+    return () => window.removeEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
+  }, []);
+
+  const handleDrawerTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    setTouchStartPos({ x: touch.clientX, y: touch.clientY });
+    setTouchDelta({ x: 0, y: 0 });
+  };
+
+  const handleDrawerTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartPos) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    setTouchDelta({
+      x: touch.clientX - touchStartPos.x,
+      y: touch.clientY - touchStartPos.y
+    });
+  };
+
+  const handleDrawerTouchEnd = () => {
+    if (!touchStartPos) return;
+    // Swipe up or swipe sideways closes the hamburger menu drawer smoothly
+    if (touchDelta.y < -35 || Math.abs(touchDelta.x) > 65) {
+      setMobileMenuOpen(false);
+    }
+    setTouchStartPos(null);
+    setTouchDelta({ x: 0, y: 0 });
+  };
+
+  const safeCompareCount = Array.isArray(compareList) ? compareList.length : 0;
+  const safeUserFirstName = (currentUser?.name || 'Student').trim().split(' ')[0] || 'Student';
+  const safeUserInitial = (currentUser?.name || 'S').trim().charAt(0).toUpperCase() || 'S';
 
   const navItems: { id: NavigationTab; label: string; icon: React.ReactNode; badge?: string }[] = [
     { id: 'home', label: 'Home', icon: <Compass className="w-4 h-4" /> },
@@ -43,304 +147,397 @@ export const Navbar: React.FC<{
       id: 'compare', 
       label: 'Compare', 
       icon: <Layers className="w-4 h-4" />,
-      badge: compareList.length > 0 ? `${compareList.length}` : undefined 
+      badge: safeCompareCount > 0 ? `${safeCompareCount}` : undefined 
     },
     { 
       id: 'unimatch', 
       label: 'UniMatch', 
-      icon: <Sparkles className="w-4 h-4 text-orange-500" />,
+      icon: <Sparkles className="w-4 h-4 text-[#0D9488]" />,
       badge: 'Smart' 
     }
   ];
 
   const handleNavClick = (tabId: NavigationTab) => {
-    setActiveTab(tabId);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setIsSearchOverlayOpen(false);
+    handleNavTabClick(tabId);
   };
 
+  const openStoryModal = () => {
+    if (!hasActiveStories) return;
+    if (setCurrentStoryIndex) setCurrentStoryIndex(0);
+    if (setIsStoryModalOpen) setIsStoryModalOpen(true);
+    if (onOpenStory) {
+      onOpenStory(0);
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('unikhoj:open-story', { detail: { storyIndex: 0 } }));
+    }
+  };
+
+  const getStaggerStyle = (index: number): React.CSSProperties => ({
+    transitionDelay: mobileMenuOpen ? `${index * 40}ms` : '0ms'
+  });
+
+  const getCascadeClass = () =>
+    mobileMenuOpen ? 'glass-menu-cascade-open' : 'glass-menu-cascade-closed';
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
-      {/* Top Banner Notice for Nepali Students */}
-      <div className="bg-[#0A192F] text-slate-200 text-xs py-1.5 px-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="hidden sm:flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="font-medium text-white">Admissions Open 2026:</span>
-            <span className="text-slate-300">
-              COMPEX & ICCR Embassy scholarship notices updated | 100% Free guidance for Nepali students
-            </span>
-          </div>
+    <>
+    <header
+      className="sticky top-0 z-40 w-full max-w-[100vw]"
+    >
+      {/* Top Bar Frosted Surface (Isolated from drawer so drawer backdrop-filter samples live page content) */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 -z-10 backdrop-blur-md border-b shadow-xs transition-colors duration-300 ease-in-out ${
+          activeTab === 'universities'
+            ? 'bg-white/85 border-teal-200/70'
+            : activeTab === 'compare'
+            ? 'bg-white/85 border-indigo-200/70'
+            : activeTab === 'admission'
+            ? 'bg-white/85 border-amber-200/70'
+            : 'bg-white/85 border-slate-200/80'
+        }`}
+      />
 
-          <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-3 shrink-0 text-slate-300">
-            <button 
-              type="button"
-              onClick={onOpenContact}
-              className="hover:text-white flex items-center gap-1 transition-colors text-[11px] sm:text-xs"
-            >
-              <PhoneCall className="w-3 h-3 text-orange-400" />
-              <span>Kathmandu & Delhi Desks</span>
-            </button>
-            <span className="text-slate-600">|</span>
-            <button
-              type="button"
-              onClick={toggleAdminMode}
-              className={`text-[11px] sm:text-xs px-2 py-0.5 rounded transition-colors flex items-center gap-1 ${
-                isAdmin 
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <ShieldCheck className="w-3 h-3" />
-              <span>{isAdmin ? 'Admin View Active' : 'Staff Login'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Navbar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <button
-            type="button"
-            onClick={() => handleNavClick('home')}
-            className="flex items-center text-left focus:outline-hidden"
+      {/* Main Navbar — Single Sleek Row */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5">
+          {/* Left: UniKhoj Brand Logo (Home Navigation) & Separate LIVE Story Badge */}
+          <div
+            data-testid="navbar-logo-container"
+            className="flex items-center text-left shrink-0 relative z-30"
           >
-            <UniSathiLogo size="md" showTagline={true} />
-          </button>
+            <UniKhojLogo 
+              size="md" 
+              showTagline={false}
+              hasLiveStories={hasActiveStories}
+              onStoryClick={hasActiveStories ? openStoryModal : undefined} 
+              onNavigateHome={navigateToHome}
+            />
+          </div>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+          {/* Center: Desktop Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1.5 shrink-0">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-testid={item.id === 'universities' ? 'navbar-universities-btn' : undefined}
                   onClick={() => handleNavClick(item.id)}
-                  className={`relative px-3 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5 ${
+                  className={`relative px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? 'text-[#0A192F] bg-blue-50/80 font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      ? 'text-[#0B2545] bg-emerald-50/80 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50/80'
                   }`}
                 >
                   {item.icon}
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                    <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold uppercase tracking-wider ${
                       item.id === 'unimatch'
-                        ? 'bg-orange-100 text-orange-700'
-                        : 'bg-blue-600 text-white'
+                        ? 'bg-teal-100 text-[#0B2545]'
+                        : 'bg-[#00A896] text-white'
                     }`}>
                       {item.badge}
                     </span>
                   )}
                   {isActive && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#F97316] rounded-full" />
+                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#00A896] rounded-full" />
                   )}
                 </button>
               );
             })}
 
-            {/* About Link matching screenshot header */}
+            {/* About Link (Full-Page Tab View) */}
             <button
               type="button"
-              onClick={onOpenAbout}
-              className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
+              data-testid="navbar-about-btn"
+              onClick={() => handleNavClick('about')}
+              className={`relative px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === 'about'
+                  ? 'text-[#0B2545]'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50/80'
+              }`}
             >
-              About
-            </button>
-
-            {/* Career Advice Chat Trigger */}
-            <button
-              type="button"
-              onClick={onOpenCareerChat}
-              className="ml-1 px-3 py-1.5 rounded-xl bg-black hover:bg-slate-800 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-all"
-            >
-              <span>Career Advice &gt;</span>
+              <span>About</span>
+              {activeTab === 'about' && (
+                <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#00A896] rounded-full" />
+              )}
             </button>
           </nav>
 
-          {/* Right Action Cluster */}
-          <div className="hidden sm:flex items-center gap-3">
-            <CurrencyToggle />
-
-            {/* User ID Badge & Dashboard Button */}
-            {currentUser ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>{currentUser.userIdCode || 'UID-NP-9428'}</span>
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => handleNavClick('dashboard')}
-                  className={`flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl border text-sm font-semibold transition-all ${
-                    activeTab === 'dashboard'
-                      ? 'border-orange-500 bg-orange-50/50 text-[#0A192F]'
-                      : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                  }`}
-                  title="Student Dashboard"
-                >
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-bold text-xs ring-2 ring-white">
-                    {currentUser.name.charAt(0)}
-                  </div>
-                  <div className="text-left hidden md:block">
-                    <div className="leading-tight text-xs text-slate-900 font-bold line-clamp-1">
-                      {currentUser.name.split(' ')[0]}
-                    </div>
-                    <div className="text-[10px] text-emerald-700 font-bold leading-none">
-                      Verified Student
-                    </div>
-                  </div>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#0A192F] hover:bg-[#1E3A8A] transition-colors"
-              >
-                Sign In / Register
-              </button>
-            )}
-
-            {/* Admin Dashboard shortcut if admin */}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => handleNavClick('admin')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${
-                  activeTab === 'admin'
-                    ? 'bg-amber-600 text-white border-amber-600'
-                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Admin Panel</span>
-              </button>
-            )}
-          </div>
-
-          {/* Mobile Menu Button */}
-          <div className="flex sm:hidden items-center gap-2">
-            <CurrencyToggle />
+          {/* Right Action Cluster (Desktop & Tablet) */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            {/* Expandable Search Icon */}
             <button
               type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              aria-label="Toggle Navigation Menu"
+              onClick={() => setIsSearchOverlayOpen(true)}
+              className="w-9 h-9 rounded-full bg-slate-100/90 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs border border-slate-200/80 active:scale-95 shrink-0"
+              title="Search universities, courses & scholarships"
+              aria-label="Open Search"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              <Search className="w-4 h-4" />
+            </button>
+
+            {/* Live Notifications */}
+            <NotificationCenter />
+
+            {/* Student Sign In / Profile Button */}
+            <button
+              type="button"
+              data-testid="navbar-login-btn"
+              onClick={() => {
+                if (currentUser) {
+                  handleNavClick('dashboard');
+                } else {
+                  onOpenAuth();
+                }
+              }}
+              className="h-9 px-3 rounded-xl bg-[#0B2545] hover:bg-[#00A896] text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95 shrink-0"
+            >
+              <UserIcon className="w-3.5 h-3.5 text-[#00A896]" />
+              <span>{currentUser ? safeUserFirstName : 'Sign In'}</span>
+            </button>
+
+            {/* Top-Right Hamburger Menu Trigger (Desktop & Tablet) */}
+            <button
+              type="button"
+              data-testid="navbar-hamburger-btn-desktop"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer border ${
+                mobileMenuOpen
+                  ? 'bg-emerald-500/12 text-[#0D9488] border-emerald-500/40 shadow-2xs'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/90 border-slate-200/70'
+              }`}
+              aria-label="Toggle Navigation Menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="unikhoj-frosted-nav-menu"
+            >
+              <HamburgerMorphIcon isOpen={mobileMenuOpen} />
+            </button>
+          </div>
+
+          {/* Mobile Action Cluster (< sm) — Clean Search + Notification Bell + Hamburger Menu Toggle */}
+          <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsSearchOverlayOpen(true)}
+              className="w-8 h-8 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-700 flex items-center justify-center active:scale-95 border border-slate-200/80 cursor-pointer shrink-0 transition-transform"
+              title="Search"
+              aria-label="Open Search"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <NotificationCenter />
+
+            <button
+              type="button"
+              data-testid="navbar-hamburger-btn"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 active:scale-95 cursor-pointer border ${
+                mobileMenuOpen
+                  ? 'bg-emerald-500/12 text-[#0D9488] border-emerald-500/40 shadow-2xs'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/90 border-transparent'
+              }`}
+              aria-label="Toggle Navigation Menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="unikhoj-frosted-nav-menu"
+            >
+              <HamburgerMorphIcon isOpen={mobileMenuOpen} />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 space-y-2 shadow-xl animate-fadeIn">
-          {navItems.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
+      {/* Blurred Backdrop Dimmer Overlay (rgba(15, 23, 42, 0.18) + backdrop-filter: blur(4px)) */}
+      <div
+        data-testid="navbar-mobile-backdrop"
+        onClick={() => setMobileMenuOpen(false)}
+        onTouchEnd={() => setMobileMenuOpen(false)}
+        aria-hidden="true"
+        className={`fixed inset-0 top-14 sm:top-16 z-30 glass-menu-backdrop ${
+          mobileMenuOpen
+            ? 'glass-menu-backdrop-open pointer-events-auto'
+            : 'glass-menu-backdrop-closed pointer-events-none'
+        }`}
+      />
+
+      {/* Frosted-Glass Navigation Menu Panel with Staggered Follow-Through Physics Cascade */}
+      <div
+        id="unikhoj-frosted-nav-menu"
+        data-testid="navbar-mobile-drawer"
+        data-menu-state={mobileMenuOpen ? 'open' : 'closed'}
+        aria-hidden={!mobileMenuOpen}
+        onTouchStart={handleDrawerTouchStart}
+        onTouchMove={handleDrawerTouchMove}
+        onTouchEnd={handleDrawerTouchEnd}
+        className={`absolute left-3 right-3 sm:left-auto sm:right-5 sm:w-[390px] top-[calc(100%+8px)] z-40 rounded-2xl px-3.5 pt-3.5 pb-4 space-y-1.5 glass-menu-panel ${
+          mobileMenuOpen
+            ? 'glass-menu-panel-open pointer-events-auto'
+            : 'glass-menu-panel-closed pointer-events-none'
+        }`}
+      >
+        {navItems.map((item, index) => {
+          const isActive = activeTab === item.id;
+          return (
+            <div
+              key={item.id}
+              data-testid={`menu-cascade-item-${item.id}`}
+              data-stagger-index={index}
+              className={getCascadeClass()}
+              style={getStaggerStyle(index)}
+            >
               <button
-                key={item.id}
                 type="button"
+                tabIndex={mobileMenuOpen ? 0 : -1}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-base font-medium transition-colors ${
+                className={`glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm cursor-pointer ${
                   isActive
-                    ? 'bg-orange-50 text-[#0A192F] font-bold border border-orange-200'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'glass-menu-item-active text-[#0B2545] font-bold'
+                    : 'text-slate-700 font-medium hover:text-[#0B2545]'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  {item.icon}
+                  <span
+                    className={`glass-menu-item-icon flex items-center justify-center ${
+                      isActive ? 'text-[#0D9488]' : 'text-slate-600'
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
                   <span>{item.label}</span>
                 </div>
-                {item.badge && (
-                  <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-orange-100 text-orange-700">
-                    {item.badge}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {item.badge && (
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                        item.id === 'unimatch'
+                          ? 'bg-emerald-500/15 text-[#0D9488] border border-emerald-500/30'
+                          : 'bg-[#0D9488] text-white'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {isActive && (
+                    <span
+                      data-testid={`menu-active-pill-${item.id}`}
+                      className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#0D9488] border border-emerald-500/35"
+                    >
+                      Active
+                    </span>
+                  )}
+                </div>
               </button>
-            );
-          })}
+            </div>
+          );
+        })}
 
-          <div className="pt-3 border-t border-slate-100 space-y-2">
+        <div className="pt-2.5 mt-1.5 border-t border-white/60 space-y-2">
+          {/* Index 6 (240ms): UniKhoj AI Guidance Assistant */}
+          <div
+            data-testid="menu-cascade-item-ai-assistant"
+            data-stagger-index={navItems.length}
+            className={getCascadeClass()}
+            style={getStaggerStyle(navItems.length)}
+          >
             <button
               type="button"
+              tabIndex={mobileMenuOpen ? 0 : -1}
               onClick={() => {
                 setMobileMenuOpen(false);
                 onOpenCareerChat();
               }}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-black text-white font-bold text-sm shadow-xs"
+              className="glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0B2545] hover:bg-[#0B2545]/95 text-white font-bold text-xs shadow-xs cursor-pointer"
             >
-              <span>Free Expert Career Advice &gt;</span>
-              <Sparkles className="w-4 h-4 text-orange-400" />
+              <span>UniKhoj AI Guidance Assistant &gt;</span>
+              <span className="glass-menu-item-icon">
+                <Sparkles className="w-4 h-4 text-emerald-300" />
+              </span>
             </button>
+          </div>
 
+          {/* Index 7 (280ms): About UniKhoj & Student Support */}
+          <div
+            data-testid="menu-cascade-item-about"
+            data-stagger-index={navItems.length + 1}
+            className={getCascadeClass()}
+            style={getStaggerStyle(navItems.length + 1)}
+          >
             <button
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenAbout();
-              }}
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-700 font-semibold hover:bg-slate-50 border border-slate-200"
+              tabIndex={mobileMenuOpen ? 0 : -1}
+              onClick={() => handleNavClick('about')}
+              className={`glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs cursor-pointer ${
+                activeTab === 'about'
+                  ? 'glass-menu-item-active text-[#0B2545] font-bold'
+                  : 'text-slate-700 font-semibold bg-white/50 border border-white/80'
+              }`}
             >
-              <HelpCircle className="w-5 h-5 text-slate-500" />
-              <span>About UniSathi</span>
+              <div className="flex items-center gap-3">
+                <span className="glass-menu-item-icon text-[#0D9488]">
+                  <HelpCircle className="w-4 h-4" />
+                </span>
+                <span>About UniKhoj &amp; Student Support</span>
+              </div>
+              {activeTab === 'about' && (
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#0D9488] border border-emerald-500/35">
+                  Active
+                </span>
+              )}
             </button>
+          </div>
 
-            {currentUser ? (
-              <button
-                type="button"
-                onClick={() => handleNavClick('dashboard')}
-                className="w-full flex items-center justify-between p-3 rounded-2xl text-slate-800 bg-slate-50 border border-slate-200"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-bold text-sm">
-                    {currentUser.name.charAt(0)}
+          {/* Index 8 (320ms): Student Account & Profile */}
+          <div
+            data-testid="menu-cascade-item-dashboard"
+            data-stagger-index={navItems.length + 2}
+            className={getCascadeClass()}
+            style={getStaggerStyle(navItems.length + 2)}
+          >
+            <button
+              type="button"
+              tabIndex={mobileMenuOpen ? 0 : -1}
+              onClick={() => handleNavClick('dashboard')}
+              className={`glass-menu-item-btn w-full flex items-center justify-between p-2.5 rounded-xl cursor-pointer ${
+                activeTab === 'dashboard'
+                  ? 'glass-menu-item-active text-[#0B2545]'
+                  : 'text-slate-800 bg-white/55 border border-white/80'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="glass-menu-item-icon w-8 h-8 rounded-full bg-[#0B2545] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                  {currentUser ? safeUserInitial : <UserIcon className="w-4 h-4 text-emerald-300" />}
+                </div>
+                <div className="text-left">
+                  <div className="font-extrabold text-xs text-slate-900 leading-tight">
+                    {currentUser ? (currentUser.name || 'Nepali Student') : 'Student Account & Profile'}
                   </div>
-                  <div className="text-left">
-                    <div className="font-extrabold text-sm text-slate-900 leading-tight">
-                      {currentUser.name}
-                    </div>
-                    <div className="text-[11px] font-mono font-bold text-emerald-700">
-                      UID: {currentUser.userIdCode || 'UID-NP-9428'} • Verified
-                    </div>
+                  <div className="text-[10px] font-medium text-slate-600">
+                    {currentUser ? `UID: ${currentUser.userIdCode || 'UID-NP-9428'}` : 'Manage applications & saved campuses'}
                   </div>
                 </div>
-                <ChevronDown className="w-4 h-4 text-slate-400 rotate-[-90deg]" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenAuth();
-                }}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#0A192F] text-white font-bold text-xs flex items-center justify-center gap-2"
-              >
-                <UserIcon className="w-4 h-4" />
-                <span>Sign In / Register with Google</span>
-              </button>
-            )}
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => handleNavClick('admin')}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Open Mobile Admin Panel (Edit Everything)</span>
-              </button>
-            )}
+              </div>
+              <ChevronDown className="w-4 h-4 text-slate-500 rotate-[-90deg]" />
+            </button>
           </div>
         </div>
-      )}
+      </div>
     </header>
+
+      {/* Facebook-style Slide-down Search Overlay (Mounted only when open) */}
+      {isSearchOverlayOpen && (
+        <Suspense fallback={null}>
+          <SearchOverlayModal
+            isOpen={isSearchOverlayOpen}
+            onClose={() => setIsSearchOverlayOpen(false)}
+          />
+        </Suspense>
+      )}
+    </>
   );
 };

@@ -14,8 +14,9 @@ import {
   ArrowRight,
   RefreshCw
 } from 'lucide-react';
-import { useUniSathi } from '../context/UniSathiContext.tsx';
+import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { formatCurrency } from '../utils/matching.ts';
+import { BUSINESS_CONFIG, getWhatsAppUrl } from '../config/business.ts';
 
 interface ChatMessage {
   id: string;
@@ -35,16 +36,16 @@ export const CareerAdviceChatModal: React.FC<CareerAdviceChatModalProps> = ({
   isOpen,
   onClose
 }) => {
-  const { currentUser, currency, setActiveTab } = useUniSathi();
+  const { currentUser, currency, setActiveTab } = useUniKhoj();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const initialGreeting = `Namaste ${currentUser?.name ? currentUser.name.split(' ')[0] : 'sathi'}! 🙏 I am your UniSathi Senior Career Counselor from our Kathmandu & New Delhi desks.
+  const initialGreeting = `Namaste ${currentUser?.name ? currentUser.name.split(' ')[0] : 'sathi'}! 🙏 I am your UniKhoj Senior Career Counselor from our Kathmandu & New Delhi desks.
 
 I can help you with:
-• Indian university fee comparisons in NPR and INR
+• Indian university fee comparisons in INR (₹)
 • COMPEX & ICCR Embassy of India scholarships
 • Minimum Class 12 / NEB percentage requirements
 • Tribhuvan University (TU) equivalence & Indo-Nepal treaty guidelines
@@ -54,7 +55,7 @@ What degree or Indian state are you considering for 2026?`;
 
   const quickQuestions = [
     'How does COMPEX scholarship work for Nepali students?',
-    'What are the best B.Tech CSE universities under 4 Lakh NPR?',
+    'What are the best B.Tech CSE universities under ₹2.5 Lakh/yr?',
     'Do Nepali citizens need an Indian student visa?',
     'How to get Tribhuvan University (TU) equivalence?',
     'What is the cost of living & hostel for a Nepali student in India?'
@@ -118,7 +119,7 @@ Under the **1950 Indo-Nepal Treaty of Peace and Friendship**:
       return {
         reply: `**Tribhuvan University (TU) Equivalence Process:**
 
-All universities listed on UniSathi are recognized by UGC (University Grants Commission) and AICTE / INC / PCI.
+All universities listed on UniKhoj are recognized by UGC (University Grants Commission) and AICTE / INC / PCI.
 • After completing your degree in India, you submit your official transcripts, degree certificate, and migration certificate to the **TU Curriculum Development Centre (CDC) at Kirtipur**.
 • Because the universities we partner with are NAAC-accredited and AIU-recognized, Nepali students receive 100% smooth degree equivalence for government jobs (Lok Sewa Aayog) and higher studies in Nepal.`,
         links: [{ label: 'Explore Verified Universities', tab: 'universities' }]
@@ -130,8 +131,8 @@ All universities listed on UniSathi are recognized by UGC (University Grants Com
         reply: `For **B.Tech Computer Science & Engineering / AI**:
 
 Top Indian choices popular among Nepali students:
-1. **VIT Vellore (Tamil Nadu):** NIRF #11, top placements (Avg ₹9.4 LPA). Tuition starting around INR 1,98,000 (~Rs. 3,16,800 NPR/yr).
-2. **Chandigarh University (Punjab):** NIRF #27, very close to Nepal border. Tuition starting around INR 1,60,000 (~Rs. 2,56,000 NPR/yr), up to 50% CUCET scholarship for NEB students!
+1. **VIT Vellore (Tamil Nadu):** NIRF #11, top placements (Avg ₹9.4 LPA). Tuition starting around ₹1,98,000/yr.
+2. **Chandigarh University (Punjab):** NIRF #27, very close to Nepal border. Tuition starting around ₹1,60,000/yr, up to 50% CUCET scholarship for NEB students!
 3. **MAHE Manipal (Karnataka):** NIRF #6, world-class labs, strong international alumni network.
 4. **Sharda University (Delhi NCR):** Special 20-50% SAARC fee waiver for Nepali students.
 
@@ -148,21 +149,20 @@ Would you like to compare these options side-by-side or calculate your eligibili
         reply: `For **Medical & Healthcare Programs**:
 • **B.Sc Nursing:** Must be Indian Nursing Council (INC) recognized. MAHE Manipal, Sharda University, and LPU have dedicated 1,200+ bed teaching hospitals for clinical postings.
 • **MBBS in India:** Requires NEET qualification (Nepali students can take NEET-UG or apply through COMPEX/Embassy quota).
-• **Tuition Range:** B.Sc Nursing starts around INR 1,35,000 to INR 1,65,000 (~Rs. 2,16,000 to Rs. 2,64,000 NPR per year).
+• **Tuition Range:** B.Sc Nursing starts around ₹1,35,000 to ₹1,65,000 per year.
 
 All our listed medical colleges are verified for Nepal Medical Council (NMC) and Nepal Nursing Council (NNC) eligibility.`,
         links: [{ label: 'Browse Healthcare Courses', tab: 'universities' }]
       };
     }
 
-    if (q.includes('budget') || q.includes('cost') || q.includes('fee') || q.includes('npr') || q.includes('inr') || q.includes('money')) {
+    if (q.includes('budget') || q.includes('cost') || q.includes('fee') || q.includes('inr') || q.includes('money')) {
       return {
-        reply: `**Estimated Budget for a Nepali Student in India:**
+        reply: `**Estimated Budget for a Nepali Student in India (INR / ₹):**
 
-• **Annual Tuition:** INR 1,10,000 to INR 2,50,000 (Approx Rs. 1,76,000 to Rs. 4,00,000 NPR).
-• **Hostel + Mess (Annual):** INR 60,000 to INR 1,10,000 (Approx Rs. 96,000 to Rs. 1,76,000 NPR) including 3-4 daily meals.
-• **Monthly Pocket Money:** INR 4,000 to INR 6,000 (~Rs. 6,400 to Rs. 9,600 NPR).
-• **Exchange Rate:** Official fixed peg is **1 INR = 1.60 NPR**.
+• **Annual Tuition:** ₹1,10,000 to ₹2,50,000/yr.
+• **Hostel + Mess (Annual):** ₹60,000 to ₹1,10,000/yr including 3-4 daily meals.
+• **Monthly Pocket Money:** ₹4,000 to ₹6,000/month.
 
 Parents can transfer tuition fees directly from any commercial bank in Nepal (Nabil, Global IME, Nepal SBI) using college offer letters.`,
         links: [{ label: 'Try UniMatch Budget Calculator', tab: 'unimatch' }]
@@ -240,13 +240,13 @@ Would you like to run **UniMatch** to find exact percentage matches, or start a 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Chat Header */}
-        <div className="bg-[#0A192F] p-4 sm:p-5 text-white flex items-center justify-between shrink-0 shadow-md">
+        <div className="bg-[#0B2545] p-4 sm:p-5 text-white flex items-center justify-between shrink-0 shadow-md">
           <div className="flex items-center gap-3">
             <div className="relative">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center font-bold text-lg shadow-md ring-2 ring-white/20">
                 <GraduationCap className="w-6 h-6" />
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-[#0A192F] animate-pulse" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-[#0B2545] animate-pulse" />
             </div>
 
             <div>
@@ -259,18 +259,18 @@ Would you like to run **UniMatch** to find exact percentage matches, or start a 
                 </span>
               </div>
               <p className="text-xs text-slate-300">
-                UniSathi Senior Counselors • Kathmandu & New Delhi Desks
+                UniKhoj Senior Counselors • Birgunj Head Office & Desks
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <a
-              href="https://wa.me/9779801234567?text=Namaste%20UniSathi!%20I%20need%20expert%20career%20guidance%20for%20Indian%20universities."
+              href={`https://wa.me/${BUSINESS_CONFIG.whatsappRaw}?text=${encodeURIComponent('Namaste UniKhoj Team (Birgunj Office), I need expert career guidance for Indian university admissions.')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold transition-all shadow-xs"
-              title="Switch to WhatsApp Chat"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+              title={`Switch to WhatsApp Chat (${BUSINESS_CONFIG.whatsappDisplay})`}
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>WhatsApp</span>
@@ -311,7 +311,7 @@ Would you like to run **UniMatch** to find exact percentage matches, or start a 
                 className={`flex gap-3 ${isCounselor ? 'items-start' : 'items-end justify-end'}`}
               >
                 {isCounselor && (
-                  <div className="w-8 h-8 rounded-full bg-[#0A192F] text-orange-400 font-bold flex items-center justify-center text-xs shrink-0 ring-2 ring-white shadow-xs">
+                  <div className="w-8 h-8 rounded-full bg-[#0B2545] text-orange-400 font-bold flex items-center justify-center text-xs shrink-0 ring-2 ring-white shadow-xs">
                     <Bot className="w-4 h-4" />
                   </div>
                 )}
@@ -380,7 +380,7 @@ Would you like to run **UniMatch** to find exact percentage matches, or start a 
           {/* Counselor Typing Indicator */}
           {isTyping && (
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#0A192F] text-orange-400 flex items-center justify-center text-xs shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[#0B2545] text-orange-400 flex items-center justify-center text-xs shrink-0">
                 <Bot className="w-4 h-4" />
               </div>
               <div className="bg-white border border-slate-200 px-4 py-2.5 rounded-2xl rounded-tl-sm flex items-center gap-1.5 shadow-xs">

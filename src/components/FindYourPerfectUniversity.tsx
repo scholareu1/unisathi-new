@@ -1,257 +1,237 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { 
-  Building2, 
-  GraduationCap, 
+  Compass, 
   Gift, 
   Scale, 
   Sparkles,
-  ArrowRight, 
-  ChevronLeft, 
-  ChevronRight, 
+  Users,
+  FileCheck2,
+  ArrowUpRight, 
   Target, 
   BookOpen, 
-  BarChart3, 
-  Users, 
-  Star, 
-  Wrench, 
   Headphones, 
-  ShieldCheck,
-  Compass
+  ShieldCheck
 } from 'lucide-react';
-import { useUniSathi, NavigationTab } from '../context/UniSathiContext.tsx';
+import { useUniKhoj, NavigationTab } from '../context/UniKhojContext.tsx';
 
 interface FindYourPerfectUniversityProps {
   onOpenChat: () => void;
 }
 
 export const FindYourPerfectUniversity: React.FC<FindYourPerfectUniversityProps> = ({ onOpenChat }) => {
-  const { setActiveTab } = useUniSathi();
-  const [activeHighlight, setActiveHighlight] = useState<number>(0);
+  const { setActiveTab, openOnlineAdmissionTracker } = useUniKhoj();
 
-  // The 5 core features requested by the user:
-  // 1. Explore Universities
-  // 2. Universities
-  // 3. Explore Scholarships
-  // 4. Compare Universities
-  // 5. Try with Match
+  // Primary Focus: 6 Clickable Hero Feature Cards
   const actionCards: {
     id: NavigationTab;
+    testId: string;
     title: string;
-    description: string;
+    subtitle: string;
     icon: React.ReactNode;
-    iconBg: string;
-    iconColor: string;
-    borderColor: string;
-    badge?: string;
+    staggerClass: string;
+    customAction?: () => void;
   }[] = [
     {
       id: 'universities',
+      testId: 'gateway-explore-universities',
       title: 'Explore Universities',
-      description: 'Search & filter by courses, streams & fee budgets',
-      icon: <Compass className="w-6 h-6" />,
-      iconBg: 'bg-blue-50',
-      iconColor: 'text-blue-600',
-      borderColor: 'hover:border-blue-400 group-hover:shadow-blue-500/10'
-    },
-    {
-      id: 'universities',
-      title: 'Universities',
-      description: 'Accredited NAAC A++ & NIRF ranked Indian campuses',
-      icon: <Building2 className="w-6 h-6" />,
-      iconBg: 'bg-indigo-50',
-      iconColor: 'text-indigo-600',
-      borderColor: 'hover:border-indigo-400 group-hover:shadow-indigo-500/10'
+      subtitle: 'Courses, fees & rankings',
+      icon: <Compass className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-1'
     },
     {
       id: 'scholarships',
+      testId: 'gateway-explore-scholarships',
       title: 'Explore Scholarships',
-      description: 'COMPEX, ICCR & SAARC tuition waivers up to 100%',
-      icon: <Gift className="w-6 h-6" />,
-      iconBg: 'bg-rose-50',
-      iconColor: 'text-rose-500',
-      borderColor: 'hover:border-rose-400 group-hover:shadow-rose-500/10'
+      subtitle: 'Grants & fee waivers',
+      icon: <Gift className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-2'
     },
     {
       id: 'compare',
+      testId: 'gateway-compare-universities',
       title: 'Compare Universities',
-      description: 'Side-by-side fee matrices, rankings & hostels',
-      icon: <Scale className="w-6 h-6" />,
-      iconBg: 'bg-slate-100',
-      iconColor: 'text-slate-700',
-      borderColor: 'hover:border-slate-400 group-hover:shadow-slate-500/10'
+      subtitle: 'Side-by-side comparison',
+      icon: <Scale className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-3'
     },
     {
       id: 'unimatch',
+      testId: 'gateway-try-unimatch',
       title: 'Try with Match',
-      description: 'AI & NEB grade eligibility match in 60 seconds',
-      icon: <Sparkles className="w-6 h-6" />,
-      iconBg: 'bg-orange-50',
-      iconColor: 'text-orange-600',
-      borderColor: 'border-orange-200 hover:border-orange-500 group-hover:shadow-orange-500/15',
-      badge: 'Smart Match'
+      subtitle: '60-sec AI university match',
+      icon: <Sparkles className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-4'
+    },
+    {
+      id: 'connect',
+      testId: 'gateway-connect-students-cws',
+      title: 'Connect with Students (CWS)',
+      subtitle: 'Chat with senior mentors',
+      icon: <Users className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-5'
+    },
+    {
+      id: 'admission',
+      testId: 'gateway-online-admission-tracker',
+      title: 'Online Admission Tracking',
+      subtitle: 'Live application status',
+      icon: <FileCheck2 className="w-5 h-5 stroke-[1.9]" />,
+      staggerClass: 'hero-stagger-6',
+      customAction: () => openOnlineAdmissionTracker()
     }
   ];
 
-  // Carousel cycle handler
-  const handlePrev = () => {
-    setActiveHighlight((prev) => (prev === 0 ? actionCards.length - 1 : prev - 1));
-  };
-
-  const handleNext = () => {
-    setActiveHighlight((prev) => (prev === actionCards.length - 1 ? 0 : prev + 1));
-  };
-
-  // 8 Why UniSathi benefits matching the user screenshot layout
-  const whyCards = [
+  // Minimized 4 Non-Clickable Info Blocks (Soft, low-focus ambient trust strip)
+  const staticHighlightBadges = [
     {
-      title: 'Tailored for Nepali Students',
-      icon: <Target className="w-5 h-5 text-blue-600" />
+      testId: 'static-badge-tailored-nepal',
+      title: 'Tailored for Nepal',
+      desc: 'NEB +2, SAARC & TU recognized',
+      icon: <Target className="w-3.5 h-3.5 text-slate-500/70 stroke-[1.6]" />
     },
     {
-      title: 'Comprehensive University Database',
-      icon: <BookOpen className="w-5 h-5 text-blue-600" />
+      testId: 'static-badge-verified-campuses',
+      title: 'Verified Campuses & Global Grants',
+      desc: 'NAAC A++ & worldwide scholarships',
+      icon: <BookOpen className="w-3.5 h-3.5 text-slate-500/70 stroke-[1.6]" />
     },
     {
-      title: 'Smart Comparison Tool',
-      icon: <BarChart3 className="w-5 h-5 text-blue-600" />
+      testId: 'static-badge-cws-mentors',
+      title: 'Senior Student Mentors (CWS)',
+      desc: 'Direct guidance from Nepali seniors',
+      icon: <Headphones className="w-3.5 h-3.5 text-slate-500/70 stroke-[1.6]" />
     },
     {
-      title: 'Connect with Nepali Students',
-      icon: <Users className="w-5 h-5 text-blue-600" />
-    },
-    {
-      title: 'Scholarship Hub',
-      icon: <Star className="w-5 h-5 text-blue-600" />
-    },
-    {
-      title: 'Step-by-Step Guidance',
-      icon: <Wrench className="w-5 h-5 text-blue-600" />
-    },
-    {
-      title: 'Dedicated Support Team',
-      icon: <Headphones className="w-5 h-5 text-blue-600" />
-    },
-    {
-      title: 'Verified Information',
-      icon: <ShieldCheck className="w-5 h-5 text-blue-600" />
+      testId: 'static-badge-admission-tracking',
+      title: 'Real-Time Admission Tracking',
+      desc: 'Live profile, docs & offer letters',
+      icon: <ShieldCheck className="w-3.5 h-3.5 text-slate-500/70 stroke-[1.6]" />
     }
   ];
 
   return (
-    <section className="py-12 bg-white border-y border-slate-100">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        
-        {/* Title with Carousel Arrows matching user's design */}
-        <div className="flex items-center justify-center gap-4">
-          <button
-            type="button"
-            className="w-10 h-10 rounded-full bg-slate-400 hover:bg-slate-600 text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
-            aria-label="Previous feature"
-            onClick={handlePrev}
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+    <section
+      data-testid="home-glass-hero-section"
+      className="relative z-10 overflow-hidden pt-3 pb-5 sm:py-6 bg-transparent border-b border-white/70"
+    >
+      {/* 1. Ambient Background Light Orbs behind the glass containers so blur(20px) saturate(180%) and 135deg white specular shine visibly pop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden bg-[radial-gradient(circle_at_18%_24%,rgba(56,189,248,0.18)_0%,transparent_48%),radial-gradient(circle_at_82%_26%,rgba(99,102,241,0.15)_0%,transparent_50%),radial-gradient(circle_at_50%_78%,rgba(148,163,184,0.22)_0%,transparent_54%)]"
+      >
+        <div className="absolute -top-10 left-[8%] w-72 h-72 rounded-full bg-sky-300/22 blur-3xl" />
+        <div className="absolute top-6 right-[10%] w-72 h-72 rounded-full bg-indigo-300/18 blur-3xl" />
+        <div className="absolute top-[38%] left-[36%] w-80 h-64 rounded-full bg-slate-300/28 blur-3xl" />
+        <div className="absolute -bottom-12 left-[18%] w-72 h-64 rounded-full bg-sky-200/22 blur-3xl" />
+        <div className="absolute -bottom-10 right-[18%] w-72 h-64 rounded-full bg-indigo-200/18 blur-3xl" />
+      </div>
 
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#2563EB] tracking-tight font-display text-center">
-            Find Your Perfect University
-          </h2>
+      <div className="relative z-10 max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-4 sm:space-y-5">
+        {/* Compact Top Hero / Navigation Welcome Panel with Half-Surface Specular Reflection & Beveled Glass Edges */}
+        <div
+          data-testid="frosted-hero-card"
+          className="glass-hero-panel overflow-hidden rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2.5"
+        >
+          {/* Half-Surface Diagonal Specular Reflection Overlay */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-2xl bg-[linear-gradient(135deg,rgba(255,255,255,0.75)_0%,rgba(255,255,255,0.28)_42%,rgba(255,255,255,0.04)_55%,rgba(255,255,255,0.0)_100%)]"
+          />
 
-          <button
-            type="button"
-            className="w-10 h-10 rounded-full bg-slate-400 hover:bg-slate-600 text-white flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
-            aria-label="Next feature"
-            onClick={handleNext}
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
+          <div className="relative z-10 min-w-0 flex-1">
+            <h2 className="text-[14px] sm:text-lg font-bold text-[#0F172A] tracking-tight leading-snug">
+              Find Your Perfect University
+            </h2>
+            <p className="text-[11px] sm:text-xs text-[#475569] leading-tight mt-0.5">
+              790+ verified campuses, SAARC scholarships &amp; live tracking
+            </p>
+          </div>
 
-        {/* 5 Distinct Features: Explore University, Universities, Explore Scholarship, Compare University, Try with Match */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-          {actionCards.map((card, index) => {
-            const isHighlighted = activeHighlight === index;
-            const isSpanMobile = index === 4;
-            return (
-              <button
-                key={card.title}
-                type="button"
-                onClick={() => {
-                  setActiveTab(card.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`p-4 sm:p-5 rounded-2xl bg-white border text-left flex flex-col justify-between h-40 sm:h-48 group relative transition-all duration-300 shadow-xs hover:shadow-xl hover:-translate-y-1 cursor-pointer ${card.borderColor} ${
-                  isSpanMobile ? 'col-span-2 sm:col-span-1' : ''
-                } ${
-                  isHighlighted ? 'ring-2 ring-blue-500/50 shadow-md' : 'border-slate-200'
-                }`}
-              >
-                {/* Top Row: Icon + Arrow or Badge */}
-                <div className="flex items-start justify-between w-full">
-                  <div className={`w-12 h-12 rounded-2xl ${card.iconBg} ${card.iconColor} flex items-center justify-center shadow-xs transition-transform group-hover:scale-105`}>
-                    {card.icon}
-                  </div>
-                  
-                  <div className="flex items-center gap-1.5">
-                    {card.badge && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-500 text-white shadow-xs">
-                        {card.badge}
-                      </span>
-                    )}
-                    <div className="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 flex items-center justify-center transition-colors">
-                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Row: Title & Subtitle */}
-                <div className="space-y-1">
-                  <div className="font-bold text-slate-900 text-base leading-snug group-hover:text-blue-600 transition-colors">
-                    {card.title}
-                  </div>
-                  <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">
-                    {card.description}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Free Expert Career Advice Pill Button matching User Screenshot */}
-        <div className="text-center pt-2">
           <button
             type="button"
             onClick={onOpenChat}
-            className="inline-flex items-center gap-2 px-9 py-3.5 rounded-full bg-black hover:bg-slate-900 text-white font-bold text-sm sm:text-base shadow-xl shadow-black/15 hover:shadow-2xl hover:scale-105 transition-all cursor-pointer group active:scale-95"
+            data-testid="free-expert-career-advice-btn"
+            className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-white/80 hover:bg-white text-[#0F172A] border-t border-l border-white border-b border-r border-white/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.95),0_4px_14px_rgba(15,23,42,0.06)] font-semibold text-[11px] sm:text-xs tracking-tight transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer shrink-0"
           >
-            <span>Free Expert Career Advice &gt;</span>
+            <Sparkles className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
+            <span className="whitespace-nowrap">Free Advice</span>
           </button>
         </div>
 
-        {/* Why ScholarEU? / Why UniSathi? Section matching Screenshot */}
-        <div className="pt-8 space-y-6">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0A192F] text-center font-display">
-            Why UniSathi?
-          </h2>
-
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {whyCards.map((item, idx) => (
-              <div
-                key={idx}
-                className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 hover:border-blue-300 shadow-xs hover:shadow-md transition-all flex flex-col items-center justify-center text-center space-y-3 min-h-[120px]"
-              >
-                <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center shadow-xs">
-                  {item.icon}
+        {/* 2. Elevated 6 Hero Feature Cards (Half-Surface 135deg Specular Reflection, Beveled Edges, blur(20px) saturate(180%) & Hover Glint) */}
+        <div
+          data-testid="home-feature-card-grid"
+          className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5"
+        >
+          {actionCards.map((card) => (
+            <button
+              key={card.title}
+              type="button"
+              data-testid={card.testId}
+              onClick={() => {
+                if (card.customAction) {
+                  card.customAction();
+                } else {
+                  setActiveTab(card.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className={`hero-glass-card-enter ${card.staggerClass} glass-card-interactive group relative rounded-2xl p-3 sm:p-4 min-h-[108px] sm:min-h-[132px] text-left flex flex-col justify-between cursor-pointer`}
+            >
+              {/* Top Row: Crisp Glossy Icon Badge + Diagonal Arrow */}
+              <div className="relative z-10 flex items-center justify-between w-full">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/80 text-[#0D9488] border-t border-l border-white border-b border-r border-white/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.95),0_4px_12px_rgba(15,23,42,0.06)] flex items-center justify-center shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 group-hover:-translate-y-0.5 group-hover:bg-white">
+                  {card.icon}
                 </div>
-                <div className="text-xs sm:text-sm font-bold text-slate-800 leading-tight">
-                  {item.title}
+                <div className="w-6 h-6 rounded-full bg-white/70 border-t border-l border-white border-b border-r border-white/40 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center shrink-0 transition-all duration-300 group-hover:bg-white group-hover:shadow-2xs">
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-[#0D9488] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
                 </div>
               </div>
-            ))}
-          </div>
+
+              {/* Bottom Section: Strong Typographic Hierarchy & Single-Line Scannable Subtext */}
+              <div className="relative z-10 pt-2.5 sm:pt-3 min-w-0 w-full">
+                <div className="text-[13px] sm:text-[15px] font-bold leading-snug tracking-tight text-[#0F172A] group-hover:text-[#0B2545] transition-colors whitespace-normal">
+                  {card.title}
+                </div>
+                <p
+                  data-testid={`${card.testId}-subtitle`}
+                  className="text-[10.5px] sm:text-[12px] leading-snug text-[#475569] mt-1 whitespace-nowrap truncate"
+                >
+                  {card.subtitle}
+                </p>
+              </div>
+            </button>
+          ))}
         </div>
 
+        {/* 3. Minimized 4 Non-Clickable Info Blocks (Soft, Blurred Low-Focus Ambient Strip) */}
+        <div
+          data-testid="static-trust-strip"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2 pt-0.5 pointer-events-none select-none opacity-50"
+        >
+          {staticHighlightBadges.map((item) => (
+            <div
+              key={item.title}
+              data-testid={item.testId}
+              className="rounded-lg px-2 py-1.5 sm:px-2.5 sm:py-1.5 bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-1.5"
+            >
+              <div className="relative z-10 w-4 h-4 flex items-center justify-center shrink-0">
+                {item.icon}
+              </div>
+              <div className="relative z-10 min-w-0 flex-1">
+                <div className="text-[11px] sm:text-[11.5px] font-medium text-slate-600/85 leading-tight whitespace-normal">
+                  {item.title}
+                </div>
+                <div className="text-[9.5px] sm:text-[10px] text-slate-500/75 leading-tight whitespace-normal hidden sm:block">
+                  {item.desc}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
 };
+
