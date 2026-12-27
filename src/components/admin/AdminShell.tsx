@@ -23,14 +23,23 @@ import {
   AlertCircle,
   ExternalLink,
   Shield,
-  RefreshCw
+  RefreshCw,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Layers
 } from 'lucide-react';
 import { useUniKhoj } from '../../context/UniKhojContext.tsx';
-import { AdminNavTab, AdminAdmissionCase } from './types.ts';
+import { AdminAdmissionCase } from './types.ts';
 import { StudentLead } from '../../types/index.ts';
 import { BUSINESS_CONFIG } from '../../config/business.ts';
 import { buildDeduplicatedStudentMasterProfiles, StudentMasterProfile } from '../../utils/studentMasterCrm.ts';
 import { computeAdminOverviewStats, type AdminOverviewStats } from '../../utils/adminControlCenter.ts';
+import {
+  ADMIN_SECTION_ROUTES,
+  parseAdminSectionFromPath,
+  type AdminV2Section
+} from '../../utils/adminV2.ts';
 import {
   type DashboardInquirySourceSummary,
   type OverallCrmAnalyticsSummary,
@@ -43,50 +52,34 @@ import {
   getNepalPhoneMaxLength
 } from '../../utils/phoneValidation.ts';
 
-// Core Owner Control Center Sub-Views
-import { AdminOverview } from './modules/AdminOverview.tsx';
+// Admin V2 Executive Modules
+import { AdminOverviewV2 } from './modules/AdminOverviewV2.tsx';
 import { LeadManagement } from './modules/LeadManagement.tsx';
 import { LeadDetailDrawer } from './modules/LeadDetailDrawer.tsx';
-import { UniversityManagement } from './modules/UniversityManagement.tsx';
-import { CourseManagement } from './modules/CourseManagement.tsx';
-import { ScholarshipManagement } from './modules/ScholarshipManagement.tsx';
+import { ContentHubManager, type ContentHubTab } from './modules/ContentHubManager.tsx';
+import { DocumentVerificationDesk } from './modules/DocumentVerificationDesk.tsx';
+import { NotificationsStoriesStudio } from './modules/NotificationsStoriesStudio.tsx';
+import { AdminSettingsAlerts } from './modules/AdminSettingsAlerts.tsx';
+import type { AnalyticsInitialFilter } from './modules/BehaviorAnalytics.tsx';
+import type { AdminUserSummary } from './AdminAuthGuard.tsx';
 
-const UniMatchManagement = lazy(() =>
-  import('./modules/UniMatchManagement.tsx').then((m) => ({ default: m.UniMatchManagement }))
-);
-const StudentConnectionsManagement = lazy(() =>
-  import('./modules/StudentConnectionsManagement.tsx').then((m) => ({ default: m.StudentConnectionsManagement }))
-);
-const AdmissionAssistanceManagement = lazy(() =>
-  import('./modules/AdmissionAssistanceManagement.tsx').then((m) => ({ default: m.AdmissionAssistanceManagement }))
-);
-const ContentManagement = lazy(() =>
-  import('./modules/ContentManagement.tsx').then((m) => ({ default: m.ContentManagement }))
-);
-const EmailNotificationCenter = lazy(() =>
-  import('./modules/EmailNotificationCenter.tsx').then((m) => ({ default: m.EmailNotificationCenter }))
-);
-const AnalyticsReports = lazy(() =>
-  import('./modules/AnalyticsReports.tsx').then((m) => ({ default: m.AnalyticsReports }))
-);
-const VerificationCenter = lazy(() =>
-  import('./modules/VerificationCenter.tsx').then((m) => ({ default: m.VerificationCenter }))
-);
-const SystemSettings = lazy(() =>
-  import('./modules/SystemSettings.tsx').then((m) => ({ default: m.SystemSettings }))
+const BehaviorAnalytics = lazy(() =>
+  import('./modules/BehaviorAnalytics.tsx').then((m) => ({ default: m.BehaviorAnalytics }))
 );
 
-interface NavGroup {
-  name: string;
-  items: {
-    id: AdminNavTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number | string;
-  }[];
+interface AdminShellProps {
+  adminUser?: AdminUserSummary;
+  onSecureLogout?: () => Promise<void>;
 }
 
-export const AdminShell: React.FC = () => {
+interface SidebarNavItem {
+  id: AdminV2Section;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number | string;
+}
+
+export const AdminShell: React.FC<AdminShellProps> = ({ adminUser, onSecureLogout }) => {
   const {
     allUniversities,
     addUniversity,
@@ -136,9 +129,57 @@ export const AdminShell: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3800);
   }, []);
 
-  // Active Navigation Tab — Opens directly into UniKhoj Admission Panel Overview
-  const [activeTab, setActiveTab] = useState<AdminNavTab>('overview');
+  // Active Admin V2 Section synced directly with /admin/* URL pathname
+  const [activeTab, setActiveTabState] = useState<AdminV2Section>(() =>
+    typeof window !== 'undefined' ? parseAdminSectionFromPath(window.location.pathname) : 'overview'
+  );
+  const [contentHubInitialTab, setContentHubInitialTab] = useState<ContentHubTab>('universities');
+  const [analyticsTargetStudentKey, setAnalyticsTargetStudentKey] = useState<string | null>(null);
+  const [analyticsInitialFilter, setAnalyticsInitialFilter] = useState<AnalyticsInitialFilter>('all');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  const setActiveTab = useCallback((section: AdminV2Section) => {
+    setActiveTabState(section);
+    if (typeof window !== 'undefined') {
+      const targetPath = ADMIN_SECTION_ROUTES[section];
+      if (window.location.pathname.replace(/\/+$/, '') !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
+  }, []);
+
+  const openStudentAnalytics = useCallback(
+    (studentKey: string) => {
+      setAnalyticsTargetStudentKey(studentKey);
+      setActiveTab('analytics');
+    },
+    [setActiveTab]
+  );
+
+  const openAnalyticsWithFilter = useCallback(
+    (filter: AnalyticsInitialFilter) => {
+      setAnalyticsTargetStudentKey(null);
+      setAnalyticsInitialFilter(filter);
+      setActiveTab('analytics');
+    },
+    [setActiveTab]
+  );
+
+  const getAnalyticsAuthHeaders = useCallback((): Record<string, string> => {
+    return adminToken ? { Authorization: `Bearer ${adminToken}` } : {};
+  }, [adminToken]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      if (window.location.pathname.startsWith('/admin')) {
+        setActiveTabState(parseAdminSectionFromPath(window.location.pathname));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Global Search Drawer
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -166,7 +207,13 @@ export const AdminShell: React.FC = () => {
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [emailProviderInfo, setEmailProviderInfo] = useState<any>(null);
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [serverOverviewStats, setServerOverviewStats] = useState<Partial<AdminOverviewStats> | null>(null);
+  const [serverOverviewStats, setServerOverviewStats] = useState<Partial<AdminOverviewStats> & {
+    pendingDocumentVerifications?: number;
+    activeStoriesCount?: number;
+    activeNotificationsCount?: number;
+    activeAnnouncementsCount?: number;
+    todaysQueriesCount?: number;
+  } | null>(null);
   const [activityEvents, setActivityEvents] = useState<StudentActivityLogEntry[]>([]);
   const [activitySummary, setActivitySummary] = useState<DashboardInquirySourceSummary | null>(null);
   const [crmAnalytics, setCrmAnalytics] = useState<OverallCrmAnalyticsSummary | null>(null);
@@ -286,7 +333,7 @@ export const AdminShell: React.FC = () => {
       if (data.success) {
         setSelectedLead(null);
         void refreshAllAdminData();
-        setActiveTab('admissions');
+        setActiveTab('verification');
         showToast(`Converted ${lead.studentName} to an Admission Case`);
       }
     } catch {
@@ -651,51 +698,27 @@ export const AdminShell: React.FC = () => {
   ).length;
   const failedEmailsCount = masterStudentLeads.filter((l) => l.emailNotification?.status === 'Failed').length;
 
-  // Streamlined Owner Control Center Navigation (no bloated RBAC/role switchers)
-  const navGroups: NavGroup[] = useMemo(
+  // Streamlined 6-section collapsible executive sidebar
+  const navItems: SidebarNavItem[] = useMemo(
     () => [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'content', label: 'Content Hub', icon: Layers, badge: allUniversities.length + allScholarships.length },
       {
-        name: 'Overview & Admissions',
-        items: [
-          { id: 'overview', label: 'Panel Overview', icon: LayoutDashboard },
-          { id: 'leads', label: 'Student & Lead CRM', icon: Users, badge: masterStudentLeads.length },
-          { id: 'admissions', label: 'Admissions Queue', icon: FileCheck2, badge: admissions.length }
-        ]
+        id: 'verification',
+        label: 'Verification Desk',
+        icon: ShieldCheck,
+        badge: serverOverviewStats?.pendingDocumentVerifications || undefined
       },
-      {
-        name: 'Live Content Sync',
-        items: [
-          { id: 'universities', label: 'Universities', icon: Building2, badge: allUniversities.length },
-          { id: 'courses', label: 'Courses Overview', icon: GraduationCap, badge: liveOverviewStats.totalCourses },
-          { id: 'scholarships', label: 'Scholarships Desk', icon: Award, badge: allScholarships.length },
-          { id: 'connections', label: 'Student Mentors', icon: UserCheck, badge: allMentors.length }
-        ]
-      },
-      {
-        name: 'Platform Tools',
-        items: [
-          { id: 'unimatch', label: 'UniMatch Rules', icon: Zap },
-          { id: 'content', label: 'Website & AI Copy', icon: FileText },
-          { id: 'verification', label: 'Verification Desk', icon: ShieldCheck },
-          {
-            id: 'email',
-            label: 'Email Outbox',
-            icon: Mail,
-            badge: failedEmailsCount > 0 ? `${failedEmailsCount} alert` : undefined
-          },
-          { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-          { id: 'settings', label: 'Settings', icon: Settings }
-        ]
-      }
+      { id: 'leads', label: 'Leads & Queries', icon: Users, badge: masterStudentLeads.length },
+      { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+      { id: 'studio', label: 'Notifications & Stories', icon: Bell },
+      { id: 'settings', label: 'Settings & Alerts', icon: Settings }
     ],
     [
-      masterStudentLeads.length,
-      admissions.length,
       allUniversities.length,
-      liveOverviewStats.totalCourses,
       allScholarships.length,
-      allMentors.length,
-      failedEmailsCount
+      masterStudentLeads.length,
+      serverOverviewStats?.pendingDocumentVerifications
     ]
   );
 
@@ -712,7 +735,7 @@ export const AdminShell: React.FC = () => {
   }, [globalSearchTerm, allUniversities, allScholarships, allMentors, masterStudentLeads]);
 
   const activeTabLabel =
-    navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Panel Overview';
+    navItems.find((i) => i.id === activeTab)?.label || 'Overview';
 
   return (
     <div
@@ -858,11 +881,11 @@ export const AdminShell: React.FC = () => {
                 {failedEmailsCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => { setActiveTab('email'); setIsNotifOpen(false); }}
+                    onClick={() => { setActiveTab('settings'); setIsNotifOpen(false); }}
                     className="w-full text-left p-2.5 bg-amber-50 rounded-xl border border-amber-100 text-amber-900 hover:bg-amber-100/70 transition-colors"
                   >
                     <div className="font-bold">{failedEmailsCount} Pending Email Alerts</div>
-                    <div className="text-[11px] text-amber-700 mt-0.5">Review and retry in Email Outbox.</div>
+                    <div className="text-[11px] text-amber-700 mt-0.5">Review delivery logs in Settings & Alerts.</div>
                   </button>
                 )}
                 {urgentFollowUpsCount === 0 && failedEmailsCount === 0 && (
@@ -875,13 +898,13 @@ export const AdminShell: React.FC = () => {
             )}
           </div>
 
-          {/* Lightweight Owner Indicator (zero role switcher bloat) */}
+          {/* Authenticated Admin Badge */}
           <span
             data-testid="owner-role-indicator"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold tracking-tight"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium"
           >
-            <Shield className="w-3 h-3 text-orange-400" />
-            <span>Owner</span>
+            <Shield className="w-3 h-3 text-indigo-400" />
+            <span className="max-w-[100px] truncate">{adminUser?.name || 'Admin'}</span>
           </span>
 
           {/* Direct switch back to Public Site */}
@@ -889,51 +912,159 @@ export const AdminShell: React.FC = () => {
             type="button"
             onClick={() => navigateToHome()}
             data-testid="admin-view-public-site-btn"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
             title="Open Public UniKhoj Site"
           >
             <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline">Public Site</span>
+            <span className="hidden sm:inline">Site</span>
           </button>
+
+          {/* Secure Logout */}
+          {onSecureLogout && (
+            <button
+              type="button"
+              onClick={() => void onSecureLogout()}
+              data-testid="admin-logout-btn"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
+              title="Secure Logout"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          )}
         </div>
       </header>
 
       {/* Main Workspace: Compact Frosted-Glass Sidebar + Content Viewport */}
       <div className="flex-1 flex min-w-0">
-        {/* Desktop Sidebar */}
+        {/* Desktop Collapsible 6-Section Sidebar */}
         <aside
           data-testid="owner-admin-sidebar"
-          className="w-60 shrink-0 bg-white/75 backdrop-blur-xl border-r border-slate-200/80 hidden lg:flex flex-col justify-between sticky top-[57px] h-[calc(100vh-57px)] overflow-y-auto"
+          className={`${
+            isSidebarCollapsed ? 'w-[68px]' : 'w-60'
+          } shrink-0 bg-white border-r border-slate-200/90 hidden lg:flex flex-col justify-between sticky top-[57px] h-[calc(100vh-57px)] transition-all duration-200`}
         >
-          <div className="p-3.5 space-y-5">
-            {navGroups.map((group) => (
-              <div key={group.name} className="space-y-1">
-                <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {group.name}
+          <div className="p-2.5 space-y-1 flex-1 overflow-y-auto">
+            <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between px-2'} py-1.5 mb-1`}>
+              {!isSidebarCollapsed && (
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Workspace
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsSidebarCollapsed((v) => !v)}
+                aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className="p-1 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              >
+                {isSidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`admin-nav-${item.id}`}
+                  title={isSidebarCollapsed ? item.label : undefined}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-2.5'
+                  } py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+                  {!isSidebarCollapsed && item.badge !== undefined && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold shrink-0 ${
+                        isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="p-2.5 border-t border-slate-200/80 space-y-2 bg-slate-50/50">
+            {!isSidebarCollapsed && (
+              <div className="px-2">
+                <div className="text-[11px] font-semibold text-slate-800 truncate">{BUSINESS_CONFIG.office}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{BUSINESS_CONFIG.businessPhoneDisplay}</div>
+              </div>
+            )}
+            {onSecureLogout && (
+              <button
+                type="button"
+                onClick={() => void onSecureLogout()}
+                className={`w-full flex items-center ${
+                  isSidebarCollapsed ? 'justify-center' : 'justify-start px-2'
+                } gap-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer`}
+                title="Logout"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                {!isSidebarCollapsed && <span>Sign Out</span>}
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* Mobile Navigation Drawer */}
+        {isMobileNavOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+              onClick={() => setIsMobileNavOpen(false)}
+            />
+            <div className="relative w-72 max-w-[85vw] bg-white text-slate-800 h-full p-4 overflow-y-auto flex flex-col justify-between shadow-2xl z-10 border-r border-slate-200">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <span className="font-semibold text-slate-900 text-sm">UniKhoj Admin</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileNavOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                    aria-label="Close navigation"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-                <div className="space-y-0.5 pt-0.5">
-                  {group.items.map((item) => {
+
+                <div className="space-y-1">
+                  {navItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.id;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        data-testid={`admin-nav-${item.id}`}
-                        onClick={() => setActiveTab(item.id)}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-                          isActive
-                            ? 'bg-slate-900 text-white shadow-sm'
-                            : 'text-slate-600 hover:bg-slate-100/90 hover:text-slate-900'
+                        data-testid={`admin-mobile-nav-${item.id}`}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setIsMobileNavOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 truncate">
-                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-orange-400' : 'text-slate-400'}`} />
-                          <span className="truncate">{item.label}</span>
+                        <span className="flex items-center gap-2.5">
+                          <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                          <span>{item.label}</span>
                         </span>
                         {item.badge !== undefined && (
                           <span
-                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md font-bold shrink-0 ${
+                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
                               isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'
                             }`}
                           >
@@ -945,78 +1076,19 @@ export const AdminShell: React.FC = () => {
                   })}
                 </div>
               </div>
-            ))}
-          </div>
-
-          <div className="p-3.5 border-t border-slate-200/70 text-[11px] text-slate-500 bg-white/50">
-            <div className="font-semibold text-slate-800 truncate">{BUSINESS_CONFIG.office}</div>
-            <div className="text-[10px] text-slate-500 mt-0.5">{BUSINESS_CONFIG.businessPhoneDisplay}</div>
-          </div>
-        </aside>
-
-        {/* Mobile Navigation Drawer */}
-        {isMobileNavOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-              onClick={() => setIsMobileNavOpen(false)}
-            />
-            <div className="relative w-72 max-w-[85vw] bg-white/95 backdrop-blur-xl text-slate-800 h-full p-4 overflow-y-auto space-y-5 flex flex-col justify-between shadow-2xl z-10 border-r border-slate-200">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <span className="font-extrabold text-slate-900 text-sm">Owner Control Center</span>
-                  <button
-                    type="button"
-                    onClick={() => setIsMobileNavOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-                    aria-label="Close navigation"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {navGroups.map((group) => (
-                  <div key={group.name} className="space-y-1">
-                    <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      {group.name}
-                    </div>
-                    <div className="space-y-0.5 pt-0.5">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        const isActive = activeTab === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            data-testid={`admin-mobile-nav-${item.id}`}
-                            onClick={() => {
-                              setActiveTab(item.id);
-                              setIsMobileNavOpen(false);
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-                              isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <Icon className={`w-4 h-4 ${isActive ? 'text-orange-400' : 'text-slate-400'}`} />
-                              <span>{item.label}</span>
-                            </span>
-                            {item.badge !== undefined && (
-                              <span
-                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                                  isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              {onSecureLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileNavOpen(false);
+                    void onSecureLogout();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-slate-200 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1032,30 +1104,33 @@ export const AdminShell: React.FC = () => {
               }
             >
               {activeTab === 'overview' && (
-                <AdminOverview
-                  liveStats={liveOverviewStats}
-                  leads={masterStudentLeads}
-                  registeredStudents={registeredStudents}
-                  universities={allUniversities}
-                  scholarships={allScholarships}
-                  mentors={allMentors}
-                  admissions={admissions}
-                  auditLogs={combinedAuditLogs}
-                  emailLogs={emailLogs}
-                  emailProviderInfo={emailProviderInfo}
-                  activitySummary={activitySummary}
-                  onNavigateTab={(t) => setActiveTab(t)}
-                  onSelectLead={(l) => setSelectedLead(l)}
-                  onInlineUpdateLead={handleInlineUpdateLead}
-                  onOpenNewLeadModal={() => setIsNewLeadModalOpen(true)}
-                  onOpenAddUniversity={() => setActiveTab('universities')}
-                  onOpenAddScholarship={() => setActiveTab('scholarships')}
-                  onOpenAddCourse={() => setActiveTab('courses')}
-                  onOpenAddMentor={() => setActiveTab('connections')}
-                  onRetryEmail={async (id) => {
-                    await retryLeadEmail(id);
-                    void refreshAllAdminData();
-                  }}
+                <AdminOverviewV2
+                  totalLeads={liveOverviewStats.totalLeads}
+                  pendingDocumentVerifications={serverOverviewStats?.pendingDocumentVerifications ?? 0}
+                  activeUniversities={
+                    serverOverviewStats?.publishedUniversities ??
+                    allUniversities.filter((u) => u.publishStatus !== 'draft').length
+                  }
+                  featuredUniversities={
+                    serverOverviewStats?.featuredUniversities ??
+                    liveOverviewStats.featuredUniversities
+                  }
+                  activeStoriesNotifications={serverOverviewStats?.activeAnnouncementsCount ?? 0}
+                  todaysAdmissionQueries={serverOverviewStats?.todaysQueriesCount ?? 0}
+                  loading={isRefreshing && !serverOverviewStats}
+                  onNavigate={(section) => setActiveTab(section)}
+                  onOpenAnalyticsFilter={openAnalyticsWithFilter}
+                />
+              )}
+
+              {activeTab === 'analytics' && (
+                <BehaviorAnalytics
+                  initialStudentKey={analyticsTargetStudentKey}
+                  initialFilter={analyticsInitialFilter}
+                  onClearTargetStudent={() => setAnalyticsTargetStudentKey(null)}
+                  onNavigateToLeads={() => setActiveTab('leads')}
+                  onNavigateToVerification={() => setActiveTab('verification')}
+                  getAuthHeaders={getAnalyticsAuthHeaders}
                 />
               )}
 
@@ -1067,6 +1142,20 @@ export const AdminShell: React.FC = () => {
                   activityEvents={activityEvents}
                   crmAnalytics={crmAnalytics}
                   onSelectLead={(l) => setSelectedLead(l)}
+                  onViewAnalytics={(l) => {
+                    const realLeadId = l.id && !l.id.startsWith('REG-') ? l.id : '';
+                    const digits = String(l.phone || '').replace(/\D/g, '');
+                    const phone10 = digits.length > 10 ? digits.slice(-10) : digits;
+                    const email = String(l.email || '').trim().toLowerCase();
+                    const key = realLeadId
+                      ? `lead:${realLeadId}`
+                      : phone10
+                      ? `ph:${phone10}`
+                      : email
+                      ? `em:${email}`
+                      : `sid:${l.id}`;
+                    openStudentAnalytics(key);
+                  }}
                   onInlineUpdateLead={handleInlineUpdateLead}
                   onOpenNewLeadModal={() => setIsNewLeadModalOpen(true)}
                   onExportCsv={exportLeadsCsv}
@@ -1104,10 +1193,86 @@ export const AdminShell: React.FC = () => {
                 />
               )}
 
-              {activeTab === 'admissions' && (
-                <AdmissionAssistanceManagement
-                  admissions={admissions}
+              {activeTab === 'content' && (
+                <ContentHubManager
+                  initialTab={contentHubInitialTab}
+                  adminToken={adminToken}
                   universities={allUniversities}
+                  scholarships={allScholarships}
+                  mentors={allMentors}
+                  appointments={appointments}
+                  leads={studentLeads}
+                  uniMatchConfig={uniMatchConfig}
+                  onAddUniversity={(uni) => {
+                    addUniversity(uni);
+                    showToast(`Added ${uni.name} (${uni.publishStatus || 'published'})`);
+                  }}
+                  onUpdateUniversity={(uni) => {
+                    updateUniversity(uni);
+                    showToast(`Updated ${uni.name} (${uni.publishStatus || 'published'})`);
+                  }}
+                  onToggleFeatured={(id, nextFeatured) => {
+                    toggleUniversityFeatured(id, nextFeatured);
+                    const target = allUniversities.find((u) => u.id === id);
+                    showToast(`${target?.name || 'University'} ${nextFeatured ? 'marked as Featured' : 'removed from Featured'}`);
+                  }}
+                  onTogglePublic={(id, nextStatus) => {
+                    toggleUniversityPublic(id, nextStatus);
+                    const target = allUniversities.find((u) => u.id === id);
+                    showToast(`${target?.name || 'University'} is now ${nextStatus === 'published' ? 'Public' : 'Draft (Hidden)'}`);
+                  }}
+                  onDeleteUniversity={(id) => {
+                    deleteUniversity(id);
+                    showToast('University removed from catalog');
+                  }}
+                  onAddScholarship={(sch) => {
+                    addScholarship(sch);
+                    showToast(`Added scholarship "${sch.title}" (${sch.publishStatus || 'published'})`);
+                  }}
+                  onUpdateScholarship={(sch) => {
+                    updateScholarship(sch);
+                    showToast(`Updated scholarship "${sch.title}" (${sch.publishStatus || 'published'})`);
+                  }}
+                  onDeleteScholarship={(id) => {
+                    deleteScholarship(id);
+                    showToast('Scholarship removed from public listing');
+                  }}
+                  onSaveAppointment={handleSaveAppointment}
+                  onAddMentor={(m) => {
+                    addMentor(m);
+                    showToast(`Added student mentor ${m.name}`);
+                  }}
+                  onUpdateMentor={(m) => {
+                    updateMentor(m);
+                    showToast(`Updated student mentor ${m.name}`);
+                  }}
+                  onToggleMentorActive={(id, nextActive) => {
+                    toggleMentorActive(id, nextActive);
+                    showToast(nextActive ? 'Mentor is now Active on public Connect page' : 'Mentor paused');
+                  }}
+                  onDeleteMentor={(id) => {
+                    deleteMentor(id);
+                    showToast('Student mentor deleted');
+                  }}
+                  onUpdateUniMatchConfig={(cfg) => {
+                    updateUniMatchConfig(cfg);
+                    showToast('Updated UniMatch scoring rules');
+                  }}
+                  onToast={showToast}
+                />
+              )}
+
+              {activeTab === 'verification' && (
+                <DocumentVerificationDesk
+                  adminToken={adminToken}
+                  universities={allUniversities}
+                  scholarships={allScholarships}
+                  mentors={allMentors}
+                  leads={masterStudentLeads}
+                  students={registeredStudents}
+                  admissions={admissions}
+                  onUpdateUniversity={updateUniversity}
+                  onUpdateScholarship={updateScholarship}
                   onUpdateAdmission={async (id, updates) => {
                     const token = await ensureOwnerSession();
                     if (!token) return false;
@@ -1146,190 +1311,27 @@ export const AdminShell: React.FC = () => {
                     }
                     return d.success;
                   }}
-                  canEdit={true}
-                />
-              )}
-
-              {activeTab === 'universities' && (
-                <UniversityManagement
-                  universities={allUniversities}
-                  onAddUniversity={(uni) => {
-                    addUniversity(uni);
-                    showToast(`Added ${uni.name} (${uni.publishStatus || 'published'})`);
-                  }}
-                  onUpdateUniversity={(uni) => {
-                    updateUniversity(uni);
-                    showToast(`Updated ${uni.name} (${uni.publishStatus || 'published'})`);
-                  }}
-                  onToggleFeatured={(id, nextFeatured) => {
-                    toggleUniversityFeatured(id, nextFeatured);
-                    const target = allUniversities.find((u) => u.id === id);
-                    showToast(
-                      `${target?.name || 'University'} ${nextFeatured ? 'marked as Featured' : 'removed from Featured'}`
-                    );
-                  }}
-                  onTogglePublic={(id, nextStatus) => {
-                    toggleUniversityPublic(id, nextStatus);
-                    const target = allUniversities.find((u) => u.id === id);
-                    showToast(
-                      `${target?.name || 'University'} is now ${nextStatus === 'published' ? 'Public' : 'Draft (Hidden)'}`
-                    );
-                  }}
-                  onDeleteUniversity={(id) => {
-                    deleteUniversity(id);
-                    showToast('University removed from catalog');
-                  }}
-                  canEdit={true}
-                  canDelete={true}
-                />
-              )}
-
-              {activeTab === 'courses' && (
-                <CourseManagement
-                  universities={allUniversities}
-                  standaloneCourses={courses}
-                  onAddCourse={async (course) => {
-                    await addCourse(course);
-                    showToast(`Added course "${course.name}" to ${course.universityName}`);
-                  }}
-                  onUpdateCourse={async (course) => {
-                    await updateCourse(course);
-                    showToast(`Updated course "${course.name}"`);
-                  }}
-                  onDeleteCourse={async (courseId, universityId) => {
-                    await deleteCourse(courseId, universityId);
-                    showToast('Course deleted and synced to frontend');
-                  }}
-                  onUpdateUniversity={(uni) => {
-                    updateUniversity(uni);
-                    showToast(`Saved courses for ${uni.name}`);
-                  }}
-                  canEdit={true}
-                />
-              )}
-
-              {activeTab === 'scholarships' && (
-                <ScholarshipManagement
-                  scholarships={allScholarships}
-                  onAddScholarship={(sch) => {
-                    addScholarship(sch);
-                    showToast(`Added scholarship "${sch.title}" (${sch.publishStatus || 'published'})`);
-                  }}
-                  onUpdateScholarship={(sch) => {
-                    updateScholarship(sch);
-                    showToast(`Updated scholarship "${sch.title}" (${sch.publishStatus || 'published'})`);
-                  }}
-                  onDeleteScholarship={(id) => {
-                    deleteScholarship(id);
-                    showToast('Scholarship removed from public listing');
-                  }}
-                  canEdit={true}
-                  canDelete={true}
-                />
-              )}
-
-              {activeTab === 'unimatch' && (
-                <UniMatchManagement
-                  universities={allUniversities}
-                  leads={studentLeads}
-                  uniMatchConfig={uniMatchConfig}
-                  onUpdateUniMatchConfig={(cfg) => {
-                    updateUniMatchConfig(cfg);
-                    showToast('Updated UniMatch scoring rules');
-                  }}
-                  onEditUniversity={updateUniversity}
-                  canManageContent={true}
-                />
-              )}
-
-              {activeTab === 'connections' && (
-                <StudentConnectionsManagement
-                  mentors={allMentors}
-                  universities={allUniversities}
-                  appointments={appointments}
-                  onSaveAppointment={handleSaveAppointment}
-                  onAddMentor={(m) => {
-                    addMentor(m);
-                    showToast(`Added student mentor ${m.name}`);
-                  }}
-                  onUpdateMentor={(m) => {
-                    updateMentor(m);
-                    showToast(`Updated student mentor ${m.name}`);
-                  }}
-                  onToggleMentorActive={(id, nextActive) => {
-                    toggleMentorActive(id, nextActive);
-                    showToast(nextActive ? 'Mentor is now Active on public Connect page' : 'Mentor paused and hidden from public Connect page');
-                  }}
-                  onDeleteMentor={(id) => {
-                    deleteMentor(id);
-                    showToast('Student mentor deleted');
-                  }}
-                  canEdit={true}
-                />
-              )}
-
-              {activeTab === 'content' && (
-                <ContentManagement
-                  adminToken={adminToken}
-                  canEdit={true}
-                  customKnowledge={customKnowledge}
-                  uploadedDocs={uploadedDocs}
-                  websiteContent={websiteContent}
-                  onUpdateWebsiteContent={(cfg) => {
-                    updateWebsiteContent(cfg);
-                    showToast('Saved Website & AI Content settings');
-                  }}
-                  onAddKnowledge={handleAddKnowledge}
-                  onDeleteKnowledge={handleDeleteKnowledge}
-                  onUploadDoc={handleUploadDoc}
-                  onDeleteDoc={handleDeleteDoc}
-                />
-              )}
-
-              {activeTab === 'email' && (
-                <EmailNotificationCenter
-                  emailLogs={emailLogs}
-                  emailProviderInfo={emailProviderInfo}
-                  onSendTestEmail={handleSendTestEmail}
-                  onRetryLeadEmail={async (id) => {
-                    const r = await retryLeadEmail(id);
-                    void refreshAllAdminData();
-                    return r;
-                  }}
-                  canManage={true}
-                />
-              )}
-
-              {activeTab === 'analytics' && (
-                <AnalyticsReports
-                  leads={studentLeads}
-                  universities={allUniversities}
-                  emailLogs={emailLogs}
-                  onExportCsv={exportLeadsCsv}
-                  canExport={true}
-                />
-              )}
-
-              {activeTab === 'verification' && (
-                <VerificationCenter
-                  universities={allUniversities}
-                  scholarships={allScholarships}
-                  mentors={allMentors}
-                  leads={masterStudentLeads}
-                  students={registeredStudents}
-                  onUpdateUniversity={updateUniversity}
-                  onUpdateScholarship={updateScholarship}
                   onVerificationSynced={refreshAllAdminData}
-                  canEdit={true}
+                  onViewAnalytics={openStudentAnalytics}
+                  onToast={showToast}
+                />
+              )}
+
+              {activeTab === 'studio' && (
+                <NotificationsStoriesStudio
+                  adminToken={adminToken}
+                  onToast={showToast}
+                  onStatsChanged={() => void refreshAllAdminData()}
                 />
               )}
 
               {activeTab === 'settings' && (
-                <SystemSettings
+                <AdminSettingsAlerts
+                  adminToken={adminToken}
                   currency={currency}
                   onSetCurrency={setCurrency}
                   onResetData={handleResetData}
-                  canManage={true}
+                  onToast={showToast}
                 />
               )}
             </Suspense>
@@ -1406,7 +1408,8 @@ export const AdminShell: React.FC = () => {
                           key={u.id}
                           type="button"
                           onClick={() => {
-                            setActiveTab('universities');
+                            setContentHubInitialTab('universities');
+                            setActiveTab('content');
                             setIsSearchOpen(false);
                           }}
                           className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 flex items-center justify-between"
@@ -1425,7 +1428,8 @@ export const AdminShell: React.FC = () => {
                           key={s.id}
                           type="button"
                           onClick={() => {
-                            setActiveTab('scholarships');
+                            setContentHubInitialTab('scholarships');
+                            setActiveTab('content');
                             setIsSearchOpen(false);
                           }}
                           className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 flex items-center justify-between"
@@ -1444,7 +1448,8 @@ export const AdminShell: React.FC = () => {
                           key={m.id}
                           type="button"
                           onClick={() => {
-                            setActiveTab('connections');
+                            setContentHubInitialTab('connections');
+                            setActiveTab('content');
                             setIsSearchOpen(false);
                           }}
                           className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 flex items-center justify-between"

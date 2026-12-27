@@ -44,7 +44,7 @@ test('Knowledge graph JSON-LD contains valid Organization, WebSite, and FAQPage 
   const standaloneFaq = buildHomeFaqJsonLd('https://unikhoj.com');
   assert.equal(standaloneFaq['@type'], 'FAQPage');
   assert.equal(standaloneFaq.dateModified, SEO_DATE_MODIFIED_ISO);
-  assert.equal(SEO_LAST_UPDATED_LABEL, 'Last Updated: December 2026');
+  assert.equal(SEO_LAST_UPDATED_LABEL, 'Latest 2027');
 });
 
 test('public/robots.txt, public/sitemap.xml, public/llms.txt, and index.html meet 2027 Technical SEO & GEO specs', () => {
@@ -82,8 +82,8 @@ test('public/robots.txt, public/sitemap.xml, public/llms.txt, and index.html mee
   assert.ok(robotsTxt.includes('Sitemap: https://unikhoj.com/sitemap.xml'));
 
   const sitemapXml = fs.readFileSync(path.join(rootDir, 'public/sitemap.xml'), 'utf8');
-  assert.ok(sitemapXml.includes('<lastmod>2026-12-12</lastmod>'));
-  for (const route of ['/', '/universities', '/scholarships', '/unimatch', '/compare', '/connect', '/about']) {
+  assert.ok(sitemapXml.includes('<lastmod>2027-01-01</lastmod>'));
+  for (const route of ['/', '/universities', '/scholarships', '/unimatch', '/compare', '/connect', '/about', '/llms.txt', '/llms-full.txt']) {
     const loc = route === '/' ? 'https://unikhoj.com/' : `https://unikhoj.com${route}`;
     assert.ok(sitemapXml.includes(`<loc>${loc}</loc>`), `public/sitemap.xml missing ${loc}`);
   }
@@ -93,7 +93,8 @@ test('public/robots.txt, public/sitemap.xml, public/llms.txt, and index.html mee
   assert.ok(llmsTxt.includes('Scholarships'));
   assert.ok(llmsTxt.includes('Comparison'));
   assert.ok(llmsTxt.includes('Connect'));
-  assert.ok(llmsTxt.includes('December 2026'));
+  assert.ok(llmsTxt.includes('Latest 2027'));
+  assert.ok(llmsTxt.includes('/llms-full.txt'));
 
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const jsonLdMatch = indexHtml.match(

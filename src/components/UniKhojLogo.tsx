@@ -158,7 +158,7 @@ export function UniKhojLogo({
         data-testid={showStoryRing ? 'unikhoj-live-logo-story-btn' : 'unikhoj-footer-logo-btn'}
         onClick={showStoryRing ? handleStoryClick : handleHomeClick}
         aria-label={showStoryRing ? 'View UniKhoj Live Campus Stories & Updates' : 'UniKhoj Home'}
-        title={showStoryRing ? 'Tap to watch live 2026 admissions, border transit & scholarship stories' : 'UniKhoj Home'}
+        title={showStoryRing ? 'Tap to watch live 2027 admissions, border transit & scholarship stories' : 'UniKhoj Home'}
         className="relative z-30 h-full pointer-events-auto cursor-pointer transition-opacity duration-200 hover:opacity-90 active:opacity-80 focus:outline-hidden shrink-0 flex items-center"
       >
         <div

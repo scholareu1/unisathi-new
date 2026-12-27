@@ -20,7 +20,7 @@ export const SUPABASE_KEY: string = String(
     ''
 ).trim();
 
-export const CUSTOM_SMTP_SENDER = 'no-reply@unikhoj.com';
+export const CUSTOM_SMTP_SENDER = 'noreply@meraj.com.np';
 export const CUSTOM_SMTP_HOST = 'smtp.sendgrid.net';
 export const CUSTOM_SMTP_PORT = 587;
 

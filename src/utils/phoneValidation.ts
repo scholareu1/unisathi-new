@@ -10,6 +10,8 @@
  */
 
 export const NEPAL_PHONE_ERROR = 'Invalid phone number. Please enter a 10-digit number.';
+export const PHONE_REQUIRED_ERROR = 'WhatsApp / Phone number is required';
+export const PHONE_INVALID_ERROR = 'Please enter a valid phone number (10 digits or +977XXXXXXXXXX)';
 export const NEPAL_COUNTRY_CODE = '+977';
 export const NEPAL_CORE_DIGITS_LENGTH = 10;
 export const NEPAL_PHONE_MAX_WITH_CODE = 14; // "+977" (4) + 10 digits
@@ -110,4 +112,33 @@ export function validateNepalPhone(value: string): NepalPhoneValidationResult {
     coreDigits: compact.replace(/^\+?977/, '').replace(/\D/g, ''),
     error: NEPAL_PHONE_ERROR
   };
+}
+
+/**
+ * Validates a mandatory WhatsApp / Phone field (for Account Creation / Sign-Up):
+ * - Rejects empty, whitespace-only, or bare "+977" with a required-field message.
+ * - Rejects malformed numbers with a clear invalid-format message.
+ */
+export function validateRequiredNepalPhone(value: string): NepalPhoneValidationResult {
+  const trimmed = String(value || '').trim();
+  const compact = compactPhoneString(trimmed);
+
+  if (!compact || compact === NEPAL_COUNTRY_CODE) {
+    return {
+      valid: false,
+      normalized: '',
+      coreDigits: '',
+      error: PHONE_REQUIRED_ERROR
+    };
+  }
+
+  const check = validateNepalPhone(compact);
+  if (!check.valid) {
+    return {
+      ...check,
+      error: PHONE_INVALID_ERROR
+    };
+  }
+
+  return check;
 }

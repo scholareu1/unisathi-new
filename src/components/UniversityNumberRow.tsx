@@ -14,6 +14,15 @@ import type { University } from '../types/index.ts';
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { UniversityLogo } from './UniversityLogo.tsx';
 import { getExpectedNepaliFeeSummary, formatNirfBadgeText } from '../utils/matching.ts';
+import {
+  formatRankingBadge,
+  formatYearlyFeeDisplayUSD,
+  getCountryByCode,
+  isIndiaCountry,
+  parseNumericRankValue,
+  resolveUniversityCountryCode
+} from '../utils/countryCatalog.ts';
+import { CountryFlag } from './CountryFlag.tsx';
 import { trackStudentActivity } from '../utils/activityTracker.ts';
 import { formatVerificationStamp } from '../utils/liveCrmAnalytics.ts';
 
@@ -37,8 +46,13 @@ const UniversityNumberRowComponent: React.FC<UniversityNumberRowProps> = ({
   const { isAdmin, deleteUniversity, toggleUniversityFeatured } = useUniKhoj();
   const [activeAction, setActiveAction] = useState<'profile' | 'apply' | null>(null);
 
+  const isIndia = isIndiaCountry(university);
+  const countryMeta = getCountryByCode(resolveUniversityCountryCode(university));
   const feeSummary = getExpectedNepaliFeeSummary(university);
   const nirfBadge = formatNirfBadgeText(university);
+  const intlRankBadge = formatRankingBadge(university);
+  const intlRankNum = parseNumericRankValue(university.rankingValue ?? university.nirfRanking);
+  const intlFeeDisplay = formatYearlyFeeDisplayUSD(university);
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -139,7 +153,7 @@ const UniversityNumberRowComponent: React.FC<UniversityNumberRowProps> = ({
               className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              2027-2028 Intake Open
+              {isIndia ? '2027-2028 Intake Open' : (university.intakeMonths || countryMeta.intakeText)}
             </span>
           </div>
 
@@ -156,27 +170,55 @@ const UniversityNumberRowComponent: React.FC<UniversityNumberRowProps> = ({
           <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 mt-0.5 flex-wrap">
             <span className="flex items-center gap-0.5">
               <MapPin className="w-3 h-3 text-slate-400" />
-              {university.city}, {university.state}
+              {isIndia
+                ? `${university.city}, ${university.state}`
+                : `${university.city}, ${university.state}, ${countryMeta.name}`}
             </span>
             <span>•</span>
-            <span className="text-slate-600 font-medium">NAAC {university.naacGrade || 'A+'}</span>
-            {nirfBadge.isTop200 ? (
-              <span
-                data-testid={`uni-row-nirf-badge-${university.id}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-2xs border border-amber-300"
-              >
-                <Award className="w-3 h-3 text-yellow-100 shrink-0" />
-                <span>{nirfBadge.label}</span>
-              </span>
+            {isIndia ? (
+              <span className="text-slate-600 font-medium">NAAC {university.naacGrade || 'A+'}</span>
             ) : (
-              <span
-                data-testid={`uni-row-nirf-badge-${university.id}`}
-                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200"
-              >
-                {nirfBadge.label}
+              <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                <CountryFlag country={countryMeta.code} size="xs" />
+                <span>{countryMeta.name}</span>
               </span>
             )}
-            {university.nepalSupport?.nepaliStudentCount ? (
+            {isIndia ? (
+              nirfBadge.isTop200 ? (
+                <span
+                  data-testid={`uni-row-nirf-badge-${university.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-2xs border border-amber-300"
+                >
+                  <Award className="w-3 h-3 text-yellow-100 shrink-0" />
+                  <span>{nirfBadge.label}</span>
+                </span>
+              ) : (
+                <span
+                  data-testid={`uni-row-nirf-badge-${university.id}`}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200"
+                >
+                  {nirfBadge.label}
+                </span>
+              )
+            ) : intlRankBadge ? (
+              intlRankNum <= 100 ? (
+                <span
+                  data-testid={`uni-row-ranking-badge-${university.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-2xs border border-amber-300"
+                >
+                  <Award className="w-3 h-3 text-yellow-100 shrink-0" />
+                  <span>{intlRankBadge}</span>
+                </span>
+              ) : (
+                <span
+                  data-testid={`uni-row-ranking-badge-${university.id}`}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200"
+                >
+                  {intlRankBadge}
+                </span>
+              )
+            ) : null}
+            {isIndia && university.nepalSupport?.nepaliStudentCount ? (
               <>
                 <span className="hidden sm:inline">•</span>
                 <span className="text-indigo-600 font-medium items-center gap-0.5 hidden sm:flex">
@@ -187,20 +229,39 @@ const UniversityNumberRowComponent: React.FC<UniversityNumberRowProps> = ({
             ) : null}
           </div>
 
-          {/* Sleek Single-Line Hostel & Average 4-Year Total Package Highlighted Badges */}
+          {/* Sleek Single-Line Highlighted Badges */}
           <div className="mt-1">
-            <span
-              data-testid={`uni-row-total-pkg-${university.id}`}
-              className="inline-flex flex-wrap items-center gap-1 text-[10px] sm:text-[11px] leading-tight"
-            >
-              <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
-                Hostel: {feeSummary.expectedHostelAnnualText}
+            {isIndia ? (
+              <span
+                data-testid={`uni-row-total-pkg-${university.id}`}
+                className="inline-flex flex-wrap items-center gap-1 text-[10px] sm:text-[11px] leading-tight"
+              >
+                <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
+                  Hostel: {feeSummary.expectedHostelAnnualText}
+                </span>
+                <span className="text-slate-400 font-semibold">•</span>
+                <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
+                  4-Yr Pkg: {feeSummary.fourYearTotalPackageLakhText}
+                </span>
               </span>
-              <span className="text-slate-400 font-semibold">•</span>
-              <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
-                4-Yr Pkg: {feeSummary.fourYearTotalPackageLakhText}
+            ) : (
+              <span
+                data-testid={`uni-row-intl-meta-${university.id}`}
+                className="inline-flex flex-wrap items-center gap-1 text-[10px] sm:text-[11px] leading-tight"
+              >
+                <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
+                  {university.type}
+                </span>
+                {university.courses?.length > 0 && (
+                  <>
+                    <span className="hidden sm:inline text-slate-400 font-semibold">•</span>
+                    <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
+                      {university.courses.slice(0, 2).map((c) => c.name).join(', ')}
+                    </span>
+                  </>
+                )}
               </span>
-            </span>
+            )}
           </div>
         </div>
       </div>
@@ -213,10 +274,13 @@ const UniversityNumberRowComponent: React.FC<UniversityNumberRowProps> = ({
         {/* Expected Annual Fee (Clean Single Average Value) */}
         <div className="text-left sm:text-right whitespace-nowrap">
           <span className="text-[9px] text-slate-500 uppercase font-bold tracking-wider block leading-none">
-            EXPECTED ANNUAL FEE
+            {isIndia ? 'EXPECTED ANNUAL FEE' : 'YEARLY TUITION (USD)'}
           </span>
-          <span className="text-xs sm:text-sm font-extrabold text-[#0B2545] block mt-0.5 whitespace-nowrap">
-            {feeSummary.expectedAnnualTuitionText}
+          <span
+            data-testid={`uni-row-fee-${university.id}`}
+            className="text-xs sm:text-sm font-extrabold text-[#0B2545] block mt-0.5 whitespace-nowrap"
+          >
+            {isIndia ? feeSummary.expectedAnnualTuitionText : intlFeeDisplay}
           </span>
         </div>
 

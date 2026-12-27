@@ -281,7 +281,7 @@ export const AccountSubPageViews: React.FC<AccountSubPageViewsProps> = ({
               </div>
               <p className="text-xs font-semibold text-slate-800">No saved universities yet</p>
               <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                Bookmark top Indian campuses to compare SAARC fees and apply anytime.
+                Bookmark top Global campuses to compare fees and apply anytime.
               </p>
               <button
                 type="button"

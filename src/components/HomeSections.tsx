@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   ArrowRight, 
   Star, 
-  ShieldCheck, 
   ChevronRight,
   MessageCircle,
   Phone,
@@ -10,9 +9,12 @@ import {
   Pencil,
   RotateCcw,
   CheckCircle2,
-  X
+  X,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
+import type { StudentStoryItem } from '../types/index.ts';
 import { 
   getNewStudentWhatsAppUrl, 
   cleanPhoneDigits,
@@ -29,7 +31,7 @@ export const HowItWorksSection: React.FC = () => {
     {
       num: '01',
       title: 'Discover & Smart Match',
-      desc: 'Browse verified Indian universities or use UniMatch to analyze your Class 12 NEB percentage and annual budget in INR.',
+      desc: 'Browse verified Global universities or use UniMatch to analyze your Class 12 NEB percentage and annual budget.',
       badge: 'Step 1'
     },
     {
@@ -57,7 +59,7 @@ export const HowItWorksSection: React.FC = () => {
             How UniKhoj Works in Three Simple Steps
           </h2>
           <p className="text-[11px] sm:text-sm text-slate-600">
-            From your hometown in Nepal to your first day in an Indian university lecture hall—we walk beside you every step of the way.
+            From your hometown in Nepal to your first day in a Global university lecture hall—we walk beside you every step of the way.
           </p>
         </div>
 
@@ -120,7 +122,7 @@ export const PopularCoursesSection: React.FC<{ onSelectCourse: (stream: string) 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <span className="text-[10px] sm:text-xs font-bold text-orange-600 uppercase tracking-wider">
-              Trending for 2026 Admissions
+              Trending for 2027 Admissions
             </span>
             <h2 className="text-base sm:text-2xl font-extrabold text-[#0B2545] font-display mt-0.5">
               Popular Programs for Nepali Students
@@ -194,20 +196,20 @@ export const AboutAndSupportSection: React.FC = () => {
 
   const highlights = [
     {
-      title: 'Transparent fee & course comparisons',
-      desc: 'Compare annual tuition, hostel, and mess costs side by side in INR and NPR before you commit.'
+      title: 'Verified University Info',
+      desc: 'Explore reliable global and Indian universities with transparent tuition, hostel, and course details.'
     },
     {
-      title: 'Verified scholarship guidance',
-      desc: 'Track real government, embassy (COMPEX, ICCR), and university merit waivers with live deadlines.'
+      title: 'Direct Student Insights',
+      desc: 'Hear directly from real students on campus about hostels, academics, and settling into a new city.'
     },
     {
-      title: 'Direct student-to-student insights',
-      desc: 'Hear directly from seniors on campus about hostels, academics, and settling into a new city.'
+      title: 'Transparent Scholarship Discovery',
+      desc: 'Find genuine government, embassy (COMPEX, ICCR), and merit scholarships with clear eligibility.'
     },
     {
-      title: 'End-to-end admission support',
-      desc: 'From shortlisting and document checks to MoEST NOC and TU equivalence—with zero hidden fees.'
+      title: 'Smart Admission Tracking',
+      desc: 'Track every step of your admission journey, documents, and deadlines together in one place.'
     }
   ];
 
@@ -221,11 +223,14 @@ export const AboutAndSupportSection: React.FC = () => {
         {/* Compact Header */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1.5 max-w-2xl">
-            <h2 className="text-lg sm:text-xl font-bold text-[#0B2545] tracking-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
               About UniKhoj
+            </span>
+            <h2 className="text-lg sm:text-xl font-bold text-[#0B2545] tracking-tight">
+              Your Trusted Guide to Global Education &amp; Scholarships
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              UniKhoj helps students discover and compare universities transparently, check genuine scholarship options, connect with real students, and apply without confusion or hidden fees.
+              UniKhoj helps Nepali students discover reliable global and Indian universities, compare courses and transparent fee structures, find genuine scholarships, connect with real students on campus, and track every step of their admission journey in one place.
             </p>
           </div>
 
@@ -377,84 +382,232 @@ export const AboutAndSupportSection: React.FC = () => {
   );
 };
 
-export const TestimonialsSection: React.FC = () => {
-  const testimonials = [
-    {
-      name: 'Prajwol Khadka',
-      from: 'Pokhara, Kaski',
-      studyAt: 'MAHE Manipal — B.Tech CSE (3rd Year)',
-      quote: 'UniKhoj saved our family from paying arbitrary consultancy commission fees. They showed us the real fee structure in INR, guided us through the SAARC waiver, and even connected me with seniors from Pokhara before I flew!',
-      rating: 5,
-      avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&q=80'
-    },
-    {
-      name: 'Samikshya Adhikari',
-      from: 'Bharatpur, Chitwan',
-      studyAt: 'Sharda University — B.Sc Nursing (Final Year)',
-      quote: 'Being a girl travelling outside Nepal for the first time, my parents were nervous about hostel security and food. UniKhoj helped us check hostel photos, connected us with the Nepali student association, and verified clinical hospital shifts.',
-      rating: 5,
-      avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&q=80'
-    },
-    {
-      name: 'Rabin Shrestha',
-      from: 'Birgunj, Parsa',
-      studyAt: 'Chandigarh University — BBA (2nd Year)',
-      quote: 'UniMatch accurately calculated my CUCET scholarship bracket. My tuition was reduced by 40% based on my NEB 81% result. UniKhoj is truly a trustworthy digital platform for all Nepali brothers and sisters.',
-      rating: 5,
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&q=80'
+interface StudentStoryCardProps {
+  story: StudentStoryItem;
+  isUnmuted: boolean;
+  onToggleMute: (id: string) => void;
+}
+
+const StudentStoryCard: React.FC<StudentStoryCardProps> = ({
+  story,
+  isUnmuted,
+  onToggleMute
+}) => {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const hasVideo = Boolean(story.videoUrl) && !videoFailed && (story.displayMode === 'video' || story.displayMode === 'both');
+  const showText = story.displayMode === 'text' || story.displayMode === 'both' || !hasVideo;
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [story.videoUrl]);
+
+  // Keep muted state strictly synchronized with single-active audio controller
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    videoEl.muted = !isUnmuted;
+    if (isUnmuted && videoEl.paused) {
+      videoEl.play().catch(() => {
+        // Ignore browser autoplay rejections on unmuted playback
+      });
     }
-  ];
+  }, [isUnmuted]);
+
+  // Muted autoplay when card enters viewport, auto-pause when scrolled out
+  useEffect(() => {
+    if (!hasVideo) return;
+    const node = cardRef.current;
+    const videoEl = videoRef.current;
+    if (!node || !videoEl || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.45) {
+            videoEl.muted = !isUnmuted;
+            videoEl.play().catch(() => {
+              // Silent fallback when headless/low-power browsers block autoplay
+            });
+          } else if (!videoEl.paused) {
+            videoEl.pause();
+          }
+        });
+      },
+      { threshold: [0, 0.45, 0.75] }
+    );
+
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasVideo, isUnmuted]);
+
+  const initials = (story.studentName || 'ST')
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <section className="py-10 sm:py-14 bg-white border-t border-slate-200">
+    <article
+      ref={cardRef}
+      data-testid={`student-story-card-${story.id}`}
+      className="snap-start shrink-0 w-[85vw] sm:w-[340px] lg:w-[calc((100%-2.5rem)/3)] p-5 rounded-3xl bg-slate-50/70 border border-slate-200 flex flex-col justify-between space-y-4 overflow-hidden"
+    >
+      <div className="space-y-3">
+        {hasVideo && (
+          <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[16/10] border border-slate-200/80">
+            <video
+              ref={videoRef}
+              src={story.videoUrl}
+              muted={!isUnmuted}
+              playsInline
+              loop
+              preload="metadata"
+              onError={() => setVideoFailed(true)}
+              className="w-full h-full object-cover"
+            />
+            <button
+              type="button"
+              data-testid={`student-story-mute-toggle-${story.id}`}
+              onClick={() => onToggleMute(story.id)}
+              aria-label={isUnmuted ? `Mute ${story.studentName}'s video review` : `Unmute ${story.studentName}'s video review`}
+              aria-pressed={isUnmuted}
+              className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-950/75 hover:bg-slate-950/90 text-white text-[11px] font-semibold backdrop-blur-sm border border-white/20 shadow-sm cursor-pointer transition-colors"
+            >
+              {isUnmuted ? (
+                <>
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Sound On</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-3.5 h-3.5 text-slate-200" />
+                  <span>Tap to Unmute</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {showText && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex text-amber-400 gap-0.5">
+                {Array.from({ length: Math.min(5, Math.max(1, story.rating || 5)) }).map((_, i) => (
+                  <Star key={i} className="w-4 h-4 fill-current" />
+                ))}
+              </div>
+              {story.reviewDate && (
+                <span className="text-[10px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">
+                  {story.reviewDate}
+                </span>
+              )}
+            </div>
+            {story.quote && (
+              <p className="text-xs sm:text-sm text-slate-700 italic leading-relaxed">
+                &ldquo;{story.quote}&rdquo;
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="pt-3 border-t border-slate-200/80 flex items-center gap-3">
+        {story.avatarUrl ? (
+          <img
+            src={story.avatarUrl}
+            alt={story.studentName}
+            loading="lazy"
+            decoding="async"
+            className="w-10 h-10 rounded-full object-cover border border-slate-300 shrink-0"
+          />
+        ) : (
+          <div className="w-10 h-10 rounded-full bg-[#0B2545] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            {initials}
+          </div>
+        )}
+        <div className="min-w-0">
+          <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+            {story.studentName}
+          </h4>
+          {story.fromLocation && (
+            <div className="text-[11px] text-orange-600 font-semibold truncate">
+              {story.fromLocation}
+            </div>
+          )}
+          <div className="text-[10px] text-slate-500 truncate">
+            {story.universityName}
+            {story.courseAndYear ? ` — ${story.courseAndYear}` : ''}
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+export const TestimonialsSection: React.FC = () => {
+  const { studentStories, studentStoriesLoaded } = useUniKhoj();
+  const [unmutedStoryId, setUnmutedStoryId] = useState<string | null>(null);
+
+  const visibleStories = studentStories.filter((s) => s && s.isPublished !== false);
+
+  const handleToggleMute = (id: string) => {
+    setUnmutedStoryId((prev) => (prev === id ? null : id));
+  };
+
+  if (studentStoriesLoaded && visibleStories.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      data-testid="student-stories-section"
+      className="py-10 sm:py-14 bg-white border-t border-slate-200"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
             Student Stories
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B2545] font-display">
-            Loved by Nepali Students Across India
+            Loved by Nepali Students Worldwide
           </h2>
           <p className="text-xs sm:text-sm text-slate-600">
-            Read authentic experiences from students who used UniKhoj to find their right university and scholarships.
+            Read and watch genuine experiences from students who used UniKhoj to compare universities and scholarships for 2027.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {testimonials.map((t, idx) => (
-            <div 
-              key={idx}
-              className="p-5 rounded-3xl bg-slate-50/70 border border-slate-200 flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-2.5">
-                <div className="flex text-amber-400 gap-0.5">
-                  {Array.from({ length: t.rating }).map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-current" />
-                  ))}
-                </div>
-                <p className="text-xs sm:text-sm text-slate-700 italic leading-relaxed">
-                  "{t.quote}"
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-slate-200/80 flex items-center gap-3">
-                <img
-                  src={t.avatar}
-                  alt={t.name}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-10 h-10 rounded-full object-cover border border-slate-300"
-                />
-                <div>
-                  <h4 className="font-bold text-slate-900 text-xs sm:text-sm">{t.name}</h4>
-                  <div className="text-[11px] text-orange-600 font-semibold">{t.from}</div>
-                  <div className="text-[10px] text-slate-500">{t.studyAt}</div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        {!studentStoriesLoaded && visibleStories.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-52 rounded-3xl bg-slate-100 border border-slate-200 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <div
+            data-testid="student-stories-track"
+            className="flex gap-4 md:gap-5 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 md:mx-0 md:px-0"
+          >
+            {visibleStories.map((story) => (
+              <StudentStoryCard
+                key={story.id}
+                story={story}
+                isUnmuted={unmutedStoryId === story.id}
+                onToggleMute={handleToggleMute}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 };
+

@@ -19,7 +19,8 @@ interface FindYourPerfectUniversityProps {
 }
 
 export const FindYourPerfectUniversity: React.FC<FindYourPerfectUniversityProps> = ({ onOpenChat }) => {
-  const { setActiveTab, openOnlineAdmissionTracker } = useUniKhoj();
+  const { setActiveTab, openOnlineAdmissionTracker, universities } = useUniKhoj();
+  const totalUniversities = universities.length;
 
   // Primary Focus: 6 Clickable Hero Feature Cards
   const actionCards: {
@@ -144,7 +145,9 @@ export const FindYourPerfectUniversity: React.FC<FindYourPerfectUniversityProps>
               Find Your Perfect University
             </h2>
             <p className="text-[11px] sm:text-xs text-[#475569] leading-tight mt-0.5">
-              790+ verified campuses, SAARC scholarships &amp; live tracking
+              {totalUniversities > 0
+                ? `${totalUniversities.toLocaleString('en-US')}+ Verified Global Universities • Scholarships & Real Campus Life`
+                : 'Verified Global Universities • Scholarships & Real Campus Life'}
             </p>
           </div>
 

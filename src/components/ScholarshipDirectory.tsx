@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Bookmark, 
@@ -233,8 +233,17 @@ export const ScholarshipDirectory: React.FC = () => {
   const LOAD_MORE_SCHOLARSHIPS_STEP = 12;
   const [visibleScholarshipCount, setVisibleScholarshipCount] = useState<number>(INITIAL_SCHOLARSHIP_PAGE_SIZE);
   const [isLoadingMoreScholarships, setIsLoadingMoreScholarships] = useState(false);
+  const isFetchingScholarshipBatchRef = useRef(false);
+  const scholarshipBatchTimeoutRef = useRef<number | null>(null);
+  const loadMoreScholarshipsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (scholarshipBatchTimeoutRef.current !== null) {
+      window.clearTimeout(scholarshipBatchTimeoutRef.current);
+      scholarshipBatchTimeoutRef.current = null;
+    }
+    isFetchingScholarshipBatchRef.current = false;
+    setIsLoadingMoreScholarships(false);
     setVisibleScholarshipCount(INITIAL_SCHOLARSHIP_PAGE_SIZE);
     setIsFilterLoading(true);
     const timer = setTimeout(() => {
@@ -254,22 +263,78 @@ export const ScholarshipDirectory: React.FC = () => {
     }
   }, [modalScholarship?.id]);
 
-  // Filter global scholarships (memoized) — strictly hides expired (<= 0 days left) and closed entries
-  const filteredScholarships = useMemo(
-    () =>
-      filterGlobalScholarships(scholarships, {
-        country: selectedCountry,
-        type: selectedType,
-        status: selectedStatus,
-        referenceDate
-      }),
-    [scholarships, selectedCountry, selectedType, selectedStatus, referenceDate]
-  );
+  // Filter global scholarships (memoized), hide expired/closed entries, and deduplicate strictly by ID
+  const filteredScholarships = useMemo(() => {
+    const rawList = filterGlobalScholarships(scholarships, {
+      country: selectedCountry,
+      type: selectedType,
+      status: selectedStatus,
+      referenceDate
+    });
+    const seenIds = new Set<string>();
+    return rawList.filter((item) => {
+      if (!item?.id || seenIds.has(item.id)) return false;
+      seenIds.add(item.id);
+      return true;
+    });
+  }, [scholarships, selectedCountry, selectedType, selectedStatus, referenceDate]);
 
   const displayedScholarships = useMemo(
     () => filteredScholarships.slice(0, visibleScholarshipCount),
     [filteredScholarships, visibleScholarshipCount]
   );
+
+  const hasMoreScholarships = displayedScholarships.length < filteredScholarships.length;
+
+  // Continuous IntersectionObserver auto-loading matching UniversityDirectory
+  useEffect(() => {
+    const sentinelEl = loadMoreScholarshipsRef.current;
+    if (!sentinelEl || !hasMoreScholarships || isFilterLoading) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (
+          entry &&
+          entry.isIntersecting &&
+          !isFetchingScholarshipBatchRef.current &&
+          visibleScholarshipCount < filteredScholarships.length
+        ) {
+          isFetchingScholarshipBatchRef.current = true;
+          setIsLoadingMoreScholarships(true);
+
+          requestAnimationFrame(() => {
+            if (scholarshipBatchTimeoutRef.current !== null) {
+              window.clearTimeout(scholarshipBatchTimeoutRef.current);
+            }
+            scholarshipBatchTimeoutRef.current = window.setTimeout(() => {
+              setVisibleScholarshipCount((prev) =>
+                Math.min(prev + LOAD_MORE_SCHOLARSHIPS_STEP, filteredScholarships.length)
+              );
+              isFetchingScholarshipBatchRef.current = false;
+              setIsLoadingMoreScholarships(false);
+              scholarshipBatchTimeoutRef.current = null;
+            }, 300);
+          });
+        }
+      },
+      { root: null, rootMargin: '250px', threshold: 0.1 }
+    );
+
+    observer.observe(sentinelEl);
+    return () => {
+      observer.disconnect();
+    };
+  }, [visibleScholarshipCount, filteredScholarships.length, hasMoreScholarships, isFilterLoading]);
+
+  useEffect(() => {
+    return () => {
+      if (scholarshipBatchTimeoutRef.current !== null) {
+        window.clearTimeout(scholarshipBatchTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const countryFilterPills = [
     { id: 'All', label: 'All Countries', countryCode: 'GLOBAL' },
@@ -323,7 +388,7 @@ export const ScholarshipDirectory: React.FC = () => {
               <span>2027 Verified</span>
             </span>
             <h1 className="text-sm sm:text-base font-extrabold text-white tracking-tight truncate">
-              100+ Verified Nepal, India &amp; Global Scholarships
+              100+ Verified Global Scholarships
             </h1>
             <span
               data-testid="scholarships-freshness-badge"
@@ -652,30 +717,39 @@ export const ScholarshipDirectory: React.FC = () => {
           })}
         </div>
 
-        {/* Load More Scholarships Pagination Control */}
-        {visibleScholarshipCount < filteredScholarships.length && (
-          <div className="flex items-center justify-center pt-1 pb-2">
-            <button
-              type="button"
-              data-testid="load-more-scholarships-btn"
-              onClick={() => {
-                setIsLoadingMoreScholarships(true);
-                React.startTransition(() => {
-                  setVisibleScholarshipCount((prev) =>
-                    Math.min(filteredScholarships.length, prev + LOAD_MORE_SCHOLARSHIPS_STEP)
-                  );
-                });
-                setTimeout(() => {
-                  setIsLoadingMoreScholarships(false);
-                }, 120);
-              }}
-              className="px-5 py-2.5 rounded-xl bg-[#0B2545] hover:bg-[#1E3A8A] text-white font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+        {/* Automated IntersectionObserver Sentinel for Continuous Infinite Scroll */}
+        {hasMoreScholarships && (
+          <div className="space-y-3">
+            {isLoadingMoreScholarships && (
+              <div
+                data-testid="scholarships-loading-skeletons"
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
+                aria-hidden="true"
+              >
+                {[1, 2, 3].map((i) => (
+                  <ScholarshipCardSkeleton key={i} />
+                ))}
+              </div>
+            )}
+            <div
+              ref={loadMoreScholarshipsRef}
+              data-testid="scholarships-infinite-scroll-sentinel"
+              role="status"
+              aria-live="polite"
+              className="min-h-[72px] w-full flex flex-col items-center justify-center py-4 [overflow-anchor:none]"
             >
-              {isLoadingMoreScholarships && <Loader2 className="w-4 h-4 animate-spin text-orange-400" />}
-              <span>
-                Load More Scholarships (Showing {displayedScholarships.length} of {filteredScholarships.length})
-              </span>
-            </button>
+              <div
+                data-testid="scholarships-infinite-scroll-loader-content"
+                className={`flex flex-col items-center justify-center transition-opacity duration-200 ${
+                  isLoadingMoreScholarships ? 'opacity-100' : 'opacity-90'
+                }`}
+              >
+                <Loader2 className="w-6 h-6 animate-spin text-amber-600 mb-1.5" />
+                <span className="text-xs font-medium tracking-wide text-slate-600">
+                  Loading more scholarships... ({displayedScholarships.length} of {filteredScholarships.length})
+                </span>
+              </div>
+            </div>
           </div>
         )}
         </div>
@@ -945,7 +1019,7 @@ export const ScholarshipDirectory: React.FC = () => {
               100+ Verified Nepal &amp; Global Directory
             </span>
             <h2 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
-              Complete 100+ Verified Scholarships Master List (2026–2027)
+              Complete 100+ Verified Scholarships Master List (2027)
             </h2>
           </div>
 

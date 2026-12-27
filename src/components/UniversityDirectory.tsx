@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search,
@@ -6,7 +6,9 @@ import {
   RotateCcw,
   Plus,
   Loader2,
-  X
+  X,
+  ChevronDown,
+  Check
 } from 'lucide-react';
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { GLOBAL_TAB_RESET_EVENT } from '../utils/navigationReset.ts';
@@ -14,6 +16,7 @@ import { UniversityNumberRow } from './UniversityNumberRow.tsx';
 import { UpcomingDestinationsGrid } from './UpcomingDestinationsGrid.tsx';
 import {
   filterUniversities,
+  scoreUniversitySearchMatch,
   sortUniversitiesGlobal,
   getFeaturedTopUniversities,
   type FeaturedUniversityFilterMode,
@@ -27,7 +30,19 @@ import {
   prioritizeActiveAndUpcomingUniversities,
   type DirectoryStatusFilter
 } from '../utils/universityDirectoryFilters.ts';
+import {
+  COUNTRY_CATALOG,
+  INTERNATIONAL_FOOTER_CTA_COPY,
+  filterUniversitiesByCountry,
+  getCountryByCode,
+  getCountryUniversityCounts,
+  normalizeCountryCode,
+  sortUniversitiesByCountryRank,
+  type SupportedCountryCode
+} from '../utils/countryCatalog.ts';
+import { CountryFlag } from './CountryFlag.tsx';
 import type { University } from '../types/index.ts';
+import { trackClick, trackSearch } from '../services/behaviorTracker.ts';
 import { UniversityNumberRowSkeleton } from './loading/UniversityNumberRowSkeleton.tsx';
 import { EmptyState } from './loading/EmptyState.tsx';
 import { ErrorState } from './loading/ErrorState.tsx';
@@ -56,6 +71,7 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
     universities, 
     setSelectedUniForModal, 
     startAdmissionInquiry,
+    openAdmissionInquiry,
     isAdmin,
     addUniversity,
     updateUniversity,
@@ -78,6 +94,13 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
   const [featuredFilter, setFeaturedFilter] = useState<FeaturedUniversityFilterMode>('all');
   const [sortBy, setSortBy] = useState<GlobalUniversitySortOption>('nirf-asc');
   const [statusFilter, setStatusFilter] = useState<DirectoryStatusFilter>('active');
+  const [selectedCountryCode, setSelectedCountryCode] = useState<SupportedCountryCode>(() => {
+    if (typeof window !== 'undefined') {
+      const param = new URLSearchParams(window.location.search).get('country');
+      if (param) return normalizeCountryCode(param);
+    }
+    return 'IN';
+  });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [isFilterLoading, setIsFilterLoading] = useState(false);
   const [hasFetchError, setHasFetchError] = useState(false);
@@ -89,30 +112,265 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
   const batchTimeoutRef = useRef<number | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+  const filterButtonRef = useRef<HTMLButtonElement | null>(null);
+  const filterPanelRef = useRef<HTMLDivElement | null>(null);
+  const [filterPanelStyle, setFilterPanelStyle] = useState<React.CSSProperties | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const countryDropdownTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const countryDropdownMenuRef = useRef<HTMLDivElement | null>(null);
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  const [countryDropdownStyle, setCountryDropdownStyle] = useState<React.CSSProperties | null>(null);
 
-  // Close compact filter popover on outside click or Escape
+  const computeFilterPanelStyle = useCallback((): React.CSSProperties | null => {
+    if (typeof window === 'undefined') return null;
+    if (window.innerWidth < 768) {
+      return null;
+    }
+    const triggerEl = filterButtonRef.current;
+    if (!triggerEl) return null;
+
+    const VIEWPORT_PADDING = 12;
+    const GAP = 6;
+    const rect = triggerEl.getBoundingClientRect();
+    const maxViewportHeight = Math.floor(window.innerHeight * 0.8);
+    const panelWidth = Math.min(300, Math.max(220, window.innerWidth - VIEWPORT_PADDING * 2));
+
+    const stickyHeader = document.querySelector('header.sticky, header.fixed');
+    const headerRect = stickyHeader?.getBoundingClientRect();
+    const topBoundary =
+      headerRect && headerRect.height > 0 && headerRect.top <= 4 && headerRect.bottom > 0
+        ? Math.max(VIEWPORT_PADDING, headerRect.bottom + 6)
+        : VIEWPORT_PADDING;
+
+    const bottomBoundary = window.innerHeight - VIEWPORT_PADDING;
+    const spaceBelow = Math.max(0, bottomBoundary - rect.bottom - GAP);
+    const spaceAbove = Math.max(0, rect.top - topBoundary - GAP);
+    const openUpward = spaceBelow < 280 && spaceAbove > spaceBelow;
+    const availableVertical = openUpward ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(
+      140,
+      Math.min(maxViewportHeight, availableVertical, bottomBoundary - topBoundary)
+    );
+
+    const desiredLeft = rect.right - panelWidth;
+    const left = Math.max(
+      VIEWPORT_PADDING,
+      Math.min(desiredLeft, window.innerWidth - panelWidth - VIEWPORT_PADDING)
+    );
+
+    const baseStyle: React.CSSProperties = {
+      position: 'fixed',
+      left: `${left}px`,
+      width: `${panelWidth}px`,
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: `${maxHeight}px`,
+      overflowY: 'auto',
+      overflowX: 'hidden',
+      overscrollBehavior: 'contain'
+    };
+
+    if (openUpward) {
+      return {
+        ...baseStyle,
+        bottom: `${Math.max(VIEWPORT_PADDING, window.innerHeight - rect.top + GAP)}px`
+      };
+    }
+
+    return {
+      ...baseStyle,
+      top: `${Math.max(topBoundary, Math.min(rect.bottom + GAP, bottomBoundary - maxHeight))}px`
+    };
+  }, []);
+
+  const computeCountryDropdownStyle = useCallback((): React.CSSProperties | null => {
+    const triggerEl = countryDropdownTriggerRef.current;
+    if (!triggerEl || typeof window === 'undefined') return null;
+
+    const VIEWPORT_PADDING = 12;
+    const GAP = 6;
+    const MAX_MENU_HEIGHT = 320;
+    const MIN_MENU_HEIGHT = 88;
+    const rect = triggerEl.getBoundingClientRect();
+    const estimatedHeight = Math.min(MAX_MENU_HEIGHT, COUNTRY_CATALOG.length * 32 + 12);
+
+    const stickyHeader = document.querySelector('header.sticky, header.fixed');
+    const headerRect = stickyHeader?.getBoundingClientRect();
+    const topBoundary =
+      headerRect && headerRect.height > 0 && headerRect.top <= 4 && headerRect.bottom > 0
+        ? Math.max(VIEWPORT_PADDING, headerRect.bottom + 4)
+        : VIEWPORT_PADDING;
+
+    const bottomNav = document.querySelector('nav[aria-label="Mobile Bottom Navigation"]');
+    const navRect = bottomNav?.getBoundingClientRect();
+    const bottomBoundary =
+      navRect && navRect.height > 0 && navRect.top < window.innerHeight
+        ? Math.min(window.innerHeight - VIEWPORT_PADDING, navRect.top - 6)
+        : window.innerHeight - VIEWPORT_PADDING;
+
+    const spaceBelow = Math.max(0, bottomBoundary - rect.bottom - GAP);
+    const spaceAbove = Math.max(0, rect.top - topBoundary - GAP);
+
+    const openUpward =
+      spaceBelow < estimatedHeight &&
+      spaceAbove > spaceBelow &&
+      spaceAbove >= MIN_MENU_HEIGHT;
+
+    const availableVertical = openUpward ? spaceAbove : spaceBelow;
+    const rawMaxHeight = Math.min(
+      MAX_MENU_HEIGHT,
+      availableVertical >= 120 ? availableVertical - 16 : availableVertical
+    );
+    const maxHeight = Math.max(
+      64,
+      Math.min(rawMaxHeight, Math.max(64, bottomBoundary - topBoundary))
+    );
+
+    const menuWidth = Math.min(
+      Math.max(rect.width, 224),
+      Math.max(0, window.innerWidth - VIEWPORT_PADDING * 2)
+    );
+    const left = Math.max(
+      VIEWPORT_PADDING,
+      Math.min(rect.left, window.innerWidth - menuWidth - VIEWPORT_PADDING)
+    );
+
+    const baseStyle: React.CSSProperties = {
+      position: 'fixed',
+      left: `${left}px`,
+      width: `${menuWidth}px`,
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: `${maxHeight}px`,
+      overflowY: 'auto',
+      overscrollBehavior: 'contain'
+    };
+
+    if (openUpward) {
+      return {
+        ...baseStyle,
+        bottom: `${Math.max(window.innerHeight - bottomBoundary, window.innerHeight - rect.top + GAP)}px`
+      };
+    }
+
+    return {
+      ...baseStyle,
+      top: `${Math.max(topBoundary, Math.min(rect.bottom + GAP, bottomBoundary - maxHeight))}px`
+    };
+  }, []);
+
+  const toggleCountryDropdown = () => {
+    if (countryDropdownOpen) {
+      setCountryDropdownOpen(false);
+      return;
+    }
+    const nextStyle = computeCountryDropdownStyle();
+    if (nextStyle) {
+      setCountryDropdownStyle(nextStyle);
+    }
+    setCountryDropdownOpen(true);
+  };
+
+  // Close & reposition portaled country dropdown cleanly
+  useEffect(() => {
+    if (!countryDropdownOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        countryDropdownTriggerRef.current?.contains(target) ||
+        countryDropdownMenuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setCountryDropdownOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCountryDropdownOpen(false);
+        countryDropdownTriggerRef.current?.focus();
+      }
+    };
+    const handleResize = () => {
+      const nextStyle = computeCountryDropdownStyle();
+      if (nextStyle) {
+        setCountryDropdownStyle(nextStyle);
+      }
+    };
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && countryDropdownMenuRef.current?.contains(target)) {
+        return;
+      }
+      setCountryDropdownOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [countryDropdownOpen, computeCountryDropdownStyle]);
+
+  // Close, reposition & contain filter menu/bottom-sheet cleanly within viewport
   useEffect(() => {
     if (!mobileFilterOpen) return;
+    const syncLayout = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobileViewport(mobile);
+      setFilterPanelStyle(mobile ? null : computeFilterPanelStyle());
+    };
+    syncLayout();
+
+    const isMobile = window.innerWidth < 768;
+    const prevOverflow = document.body.style.overflow;
+    if (isMobile) {
+      document.body.style.overflow = 'hidden';
+    }
+
     const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
-        filterPopoverRef.current &&
-        !filterPopoverRef.current.contains(event.target as Node)
+        filterButtonRef.current?.contains(target) ||
+        filterPanelRef.current?.contains(target) ||
+        filterPopoverRef.current?.contains(target)
       ) {
-        setMobileFilterOpen(false);
+        return;
       }
+      setMobileFilterOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMobileFilterOpen(false);
+        filterButtonRef.current?.focus();
       }
+    };
+    const handleScroll = (event: Event) => {
+      if (window.innerWidth < 768) return;
+      const target = event.target as Node | null;
+      if (target && filterPanelRef.current?.contains(target)) {
+        return;
+      }
+      setFilterPanelStyle(computeFilterPanelStyle());
     };
     document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', syncLayout);
+    window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', syncLayout);
+      window.removeEventListener('scroll', handleScroll, true);
+      if (isMobile) {
+        document.body.style.overflow = prevOverflow;
+      }
     };
-  }, [mobileFilterOpen]);
+  }, [mobileFilterOpen, computeFilterPanelStyle]);
 
   // Universal Pop-to-Root: close drawers/popovers/modals when University tab is clicked or reset
   useEffect(() => {
@@ -120,6 +378,7 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
       const custom = e as CustomEvent<{ tab?: string }>;
       if (custom.detail?.tab !== 'universities') return;
       setMobileFilterOpen(false);
+      setCountryDropdownOpen(false);
       setEditingUniversity(undefined);
       setDeleteTargetUniversity(null);
     };
@@ -127,14 +386,54 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
     return () => window.removeEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
   }, []);
 
-  // Auto-updating monthly timestamp & dynamic availability label
-  const latestMonthYearLabel = useMemo(() => formatLatestMonthYear(), []);
-  const availableUniversitiesLabel = useMemo(
-    () => formatAvailableUniversitiesLabel(universities.length),
-    [universities.length]
+  const selectedCountryMeta = useMemo(
+    () => getCountryByCode(selectedCountryCode),
+    [selectedCountryCode]
+  );
+  const isIndiaSelected = selectedCountryCode === 'IN';
+
+  // Live published counts per country across India + all 16 unlocked destinations
+  const countryCounts = useMemo(
+    () => getCountryUniversityCounts(universities, { publishedOnly: true }),
+    [universities]
   );
 
-  // Upcoming 16 countries filtered cleanly by search term without India-filter interference
+  // Strict country isolation: never mix India and international records
+  const countryUniversities = useMemo(
+    () => filterUniversitiesByCountry(universities, selectedCountryCode),
+    [universities, selectedCountryCode]
+  );
+
+  const handleSelectCountry = (code: string) => {
+    const nextCode = normalizeCountryCode(code);
+    setSelectedCountryCode(nextCode);
+    setSelectedState('All');
+    setSelectedType('All');
+    setStatusFilter('active');
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (nextCode === 'IN') url.searchParams.delete('country');
+        else url.searchParams.set('country', nextCode);
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // ignore URL update issues
+      }
+    }
+  };
+
+  // Auto-updating monthly timestamp & dynamic country availability label
+  const latestMonthYearLabel = useMemo(() => formatLatestMonthYear(), []);
+  const availableUniversitiesLabel = useMemo(() => {
+    if (isIndiaSelected) {
+      return `${countryUniversities.length} Indian Universities Available`;
+    }
+    const c = countryUniversities.length;
+    return `${c}${c >= 10 ? '+' : ''} ${selectedCountryMeta.name} Universities Available`;
+  }, [isIndiaSelected, countryUniversities.length, selectedCountryMeta.name]);
+
+  // All 16 global study destinations (now Active) filtered cleanly by search term
   const upcomingDestinations = useMemo(
     () => filterUpcomingDestinations(GLOBAL_STUDY_DESTINATIONS, searchTerm),
     [searchTerm]
@@ -182,9 +481,9 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
   ]);
 
   const stateOptions = useMemo(() => {
-    const set = new Set(universities.map(u => u.state));
+    const set = new Set(countryUniversities.map(u => u.state).filter(Boolean));
     return ['All', ...Array.from(set)];
-  }, [universities]);
+  }, [countryUniversities]);
 
   // Dynamically compute all degrees from university courses
   const degreeOptions = useMemo(() => {
@@ -236,29 +535,76 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
     return ['All', ...Array.from(set)];
   }, [universities]);
 
-  // Filtered & Globally Sorted universities across all 780+ database entries
+  // Filtered & Globally Sorted universities strictly scoped to the selected country
   const effectiveSearch = searchTerm;
+  const hasSearchQuery = effectiveSearch.trim().length > 0;
   const filteredList = useMemo(() => {
-    let list = filterUniversities(universities, {
-      search: effectiveSearch,
-      state: selectedState,
-      stream: selectedStream,
-      degree: selectedDegree,
-      type: selectedType,
-      maxBudgetINR: maxBudgetINR < 450000 ? maxBudgetINR : undefined,
-      hasNepaliCommunity: hasNepaliCommunity
-    });
+    if (isIndiaSelected) {
+      let list = filterUniversities(countryUniversities, {
+        search: effectiveSearch,
+        state: selectedState,
+        stream: selectedStream,
+        degree: selectedDegree,
+        type: selectedType,
+        maxBudgetINR: maxBudgetINR < 450000 ? maxBudgetINR : undefined,
+        hasNepaliCommunity: hasNepaliCommunity
+      });
 
-    // 1. Featured Universities Filter ('featured' Admin-selected | 'top10' | 'top20')
-    if (featuredFilter === 'featured' || featuredFilter === 'top10' || featuredFilter === 'top20') {
-      list = getFeaturedTopUniversities(list, featuredFilter);
+      if (featuredFilter === 'featured' || featuredFilter === 'top10' || featuredFilter === 'top20') {
+        list = getFeaturedTopUniversities(list, featuredFilter);
+      }
+
+      // Preserve smart acronym/alias relevance ordering when searching (unless user picked explicit fee/name sort)
+      if (hasSearchQuery && sortBy === 'nirf-asc') {
+        return prioritizeActiveAndUpcomingUniversities(list);
+      }
+
+      const sorted = sortUniversitiesGlobal(list, sortBy);
+      return prioritizeActiveAndUpcomingUniversities(sorted);
     }
 
-    // 2. Global Sort across ALL universities in the list, then keep Active & Upcoming strictly above closed/inactive
-    const sorted = sortUniversitiesGlobal(list, sortBy);
-    return prioritizeActiveAndUpcomingUniversities(sorted);
+    // International country-isolated filtering (USD fees + QS ranking + smart acronym/alias search)
+    let list = countryUniversities.filter((u) => {
+      if (u.publishStatus && u.publishStatus !== 'published') return false;
+      if (selectedState !== 'All' && u.state !== selectedState) return false;
+      if (selectedType !== 'All' && u.type !== selectedType) return false;
+      if (selectedStream !== 'All') {
+        const hasStream = u.courses?.some((c) => c.stream === selectedStream);
+        if (!hasStream) return false;
+      }
+      if (hasSearchQuery) {
+        return scoreUniversitySearchMatch(u, effectiveSearch) > 0;
+      }
+      return true;
+    });
+
+    if (featuredFilter === 'featured') {
+      list = list.filter((u) => Boolean(u.isFeatured));
+    }
+
+    if (hasSearchQuery && sortBy === 'nirf-asc') {
+      return [...list].sort((a, b) => {
+        const scoreA = scoreUniversitySearchMatch(a, effectiveSearch);
+        const scoreB = scoreUniversitySearchMatch(b, effectiveSearch);
+        if (scoreA !== scoreB) return scoreB - scoreA;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+    }
+
+    if (sortBy === 'fee-asc') {
+      return [...list].sort((a, b) => (a.yearlyFeeMin ?? 999999) - (b.yearlyFeeMin ?? 999999));
+    }
+    if (sortBy === 'fee-desc') {
+      return [...list].sort((a, b) => (b.yearlyFeeMax ?? b.yearlyFeeMin ?? 0) - (a.yearlyFeeMax ?? a.yearlyFeeMin ?? 0));
+    }
+    if (sortBy === 'name-asc') {
+      return [...list].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    }
+    return sortUniversitiesByCountryRank(list, selectedCountryCode);
   }, [
-    universities,
+    isIndiaSelected,
+    selectedCountryCode,
+    countryUniversities,
     effectiveSearch,
     selectedState,
     selectedStream,
@@ -268,6 +614,43 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
     hasNepaliCommunity,
     featuredFilter,
     sortBy
+  ]);
+
+  // Lightweight debounced behavior tracking for searches, filters, and zero-result queries
+  useEffect(() => {
+    const cleanQ = debouncedSearch.trim();
+    const activeFilters: Record<string, string | number | boolean> = {};
+    if (selectedState !== 'All') activeFilters.state = selectedState;
+    if (selectedStream !== 'All') activeFilters.stream = selectedStream;
+    if (selectedDegree !== 'All') activeFilters.degree = selectedDegree;
+    if (selectedType !== 'All') activeFilters.type = selectedType;
+    if (maxBudgetINR < 450000) activeFilters.maxBudgetINR = maxBudgetINR;
+    if (hasNepaliCommunity) activeFilters.nepaliCommunity = true;
+    if (featuredFilter !== 'all') activeFilters.featured = featuredFilter;
+
+    if (!cleanQ && Object.keys(activeFilters).length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      trackSearch({
+        query: cleanQ,
+        filters: Object.keys(activeFilters).length > 0 ? activeFilters : null,
+        resultCount: filteredList.length + upcomingDestinations.length,
+        pagePath: '/universities'
+      });
+    }, 800);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    debouncedSearch,
+    selectedState,
+    selectedStream,
+    selectedDegree,
+    selectedType,
+    maxBudgetINR,
+    hasNepaliCommunity,
+    featuredFilter,
+    filteredList.length,
+    upcomingDestinations.length
   ]);
 
   const handleResetFilters = () => {
@@ -351,7 +734,9 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
           data-testid="explore-universities-heading"
           className="text-base sm:text-lg font-semibold tracking-tight text-[#0B2545] leading-snug"
         >
-          Best Universities in India for Nepali Students (2027)
+          {isIndiaSelected
+            ? 'Best Global Universities for Nepali Students — Latest 2027'
+            : `Top Universities in ${selectedCountryMeta.name} for Nepali Students — Latest 2027`}
         </h1>
 
         {isAdmin && (
@@ -421,15 +806,15 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    statusFilter === 'upcoming' ? 'bg-amber-400' : 'bg-amber-500'
+                    statusFilter === 'upcoming' ? 'bg-emerald-400' : 'bg-emerald-500'
                   }`}
                 />
-                <span>Upcoming</span>
+                <span>Global</span>
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${
                     statusFilter === 'upcoming'
-                      ? 'bg-white/15 text-amber-200'
-                      : 'bg-amber-500/15 text-amber-800'
+                      ? 'bg-white/15 text-emerald-200'
+                      : 'bg-emerald-500/15 text-emerald-800'
                   }`}
                 >
                   {GLOBAL_STUDY_DESTINATIONS.length}
@@ -449,15 +834,15 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
                 data-testid="explore-universities-instant-search"
                 aria-label={
                   statusFilter === 'upcoming'
-                    ? 'Search upcoming countries'
-                    : 'Search Indian universities, acronyms, or cities'
+                    ? 'Search global study countries'
+                    : `Search ${selectedCountryMeta.name} universities, acronyms, or cities`
                 }
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={
                   statusFilter === 'upcoming'
-                    ? 'Search 16 upcoming countries...'
-                    : 'Search university, acronym or city...'
+                    ? `Search ${GLOBAL_STUDY_DESTINATIONS.length} study destinations...`
+                    : `Search ${selectedCountryMeta.name} university or city...`
                 }
                 className="glass-input h-8 w-full max-w-full box-border rounded-full focus:bg-white/90 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 focus:outline-hidden transition-all"
               />
@@ -485,18 +870,30 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
                   aria-label="Sort universities by"
                   className="glass-input h-8 px-2.5 rounded-full hover:bg-white/85 text-slate-900 text-xs font-medium focus:border-emerald-500 focus:outline-hidden flex-1 md:flex-none md:w-44 min-w-0 box-border truncate cursor-pointer"
                 >
-                  <option value="nirf-asc">Sort: Featured + NIRF</option>
+                  <option value="nirf-asc">
+                    {isIndiaSelected ? 'Sort: Featured + NIRF' : 'Sort: Featured + QS Rank'}
+                  </option>
                   <option value="fee-asc">Sort: Fees Low to High</option>
                   <option value="fee-desc">Sort: Fees High to Low</option>
                   <option value="name-asc">Sort: Name A to Z</option>
                 </select>
 
-                {/* Filter Button + Compact Floating Glass Popover */}
+                {/* Filter Button + Viewport-Contained Portal Popover (Desktop) / Bottom Sheet (Mobile) */}
                 <div ref={filterPopoverRef} className="relative shrink-0">
                   <button
+                    ref={filterButtonRef}
                     type="button"
                     data-testid="mobile-filters-toggle-btn"
-                    onClick={() => setMobileFilterOpen((prev) => !prev)}
+                    onClick={() => {
+                      if (mobileFilterOpen) {
+                        setMobileFilterOpen(false);
+                      } else {
+                        const mobile = typeof window !== 'undefined' && window.innerWidth < 768;
+                        setIsMobileViewport(mobile);
+                        setFilterPanelStyle(mobile ? null : computeFilterPanelStyle());
+                        setMobileFilterOpen(true);
+                      }
+                    }}
                     aria-expanded={mobileFilterOpen}
                     aria-haspopup="dialog"
                     aria-label="Filter universities"
@@ -516,125 +913,148 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
                     )}
                   </button>
 
-                  {mobileFilterOpen && (
-                    <div
-                      role="dialog"
-                      aria-label="Filter universities"
-                      data-testid="directory-filter-popover"
-                      className="absolute right-0 top-full mt-1.5 z-50 w-64 max-w-[88vw] p-2.5 rounded-xl bg-white/94 backdrop-blur-xl border border-white/95 shadow-[0_14px_34px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/5 text-xs space-y-2 animate-in fade-in slide-in-from-top-2"
-                    >
-                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70">
-                        <span className="font-semibold text-[#0B2545] text-xs">
-                          Filter Universities
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setMobileFilterOpen(false)}
-                          aria-label="Close filters"
-                          className="w-5 h-5 rounded-md hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+                  {mobileFilterOpen &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <>
+                        {isMobileViewport && (
+                          <div
+                            data-testid="directory-filter-backdrop"
+                            onClick={() => setMobileFilterOpen(false)}
+                            className="fixed inset-0 z-[9998] bg-slate-900/45 backdrop-blur-[2px]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <div
+                          ref={filterPanelRef}
+                          role="dialog"
+                          aria-modal={isMobileViewport ? 'true' : undefined}
+                          aria-label="Filter universities"
+                          data-testid="directory-filter-popover"
+                          style={isMobileViewport ? undefined : filterPanelStyle || undefined}
+                          className={
+                            isMobileViewport
+                              ? 'fixed inset-x-3 bottom-3 z-[9999] w-auto max-w-[calc(100vw-24px)] max-h-[80dvh] overflow-y-auto overflow-x-hidden overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_20px_50px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 text-xs space-y-3 box-border'
+                              : 'z-[9999] max-w-[calc(100vw-24px)] max-h-[80dvh] overflow-y-auto overflow-x-hidden overscroll-contain p-3 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_14px_34px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/5 text-xs space-y-2.5 box-border'
+                          }
                         >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                            Stream
-                          </label>
-                          <select
-                            value={selectedStream}
-                            onChange={(e) => setSelectedStream(e.target.value)}
-                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
-                          >
-                            {streamOptions.map(st => (
-                              <option key={st} value={st}>{st}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                            Degree
-                          </label>
-                          <select
-                            value={selectedDegree}
-                            onChange={(e) => setSelectedDegree(e.target.value)}
-                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
-                          >
-                            {degreeOptions.map(d => (
-                              <option key={d} value={d}>{d}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                            State
-                          </label>
-                          <select
-                            value={selectedState}
-                            onChange={(e) => setSelectedState(e.target.value)}
-                            className="w-full h-7.5 px-2 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden"
-                          >
-                            {stateOptions.map(st => (
-                              <option key={st} value={st}>{st}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="pt-0.5 space-y-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <label className="font-semibold text-slate-500 text-[10px]">
-                              Max Tuition
-                            </label>
-                            <span className="font-semibold text-[#0B2545]">
-                              {maxBudgetINR >= 450000 ? 'Any' : `₹${(maxBudgetINR / 100000).toFixed(1)}L/yr`}
+                          {isMobileViewport && (
+                            <div className="w-10 h-1 rounded-full bg-slate-300/80 mx-auto -mt-1 mb-1" aria-hidden="true" />
+                          )}
+                          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70 gap-2 min-w-0">
+                            <span className="font-bold text-[#0B2545] text-xs sm:text-sm truncate">
+                              Filter Universities
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => setMobileFilterOpen(false)}
+                              aria-label="Close filters"
+                              className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
                           </div>
-                          <input
-                            type="range"
-                            min="80000"
-                            max="450000"
-                            step="20000"
-                            value={maxBudgetINR}
-                            onChange={(e) => setMaxBudgetINR(parseInt(e.target.value))}
-                            className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
-                          />
+
+                          <div className="space-y-2.5 min-w-0 w-full box-border">
+                            <div className="min-w-0 w-full">
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                Stream
+                              </label>
+                              <select
+                                value={selectedStream}
+                                onChange={(e) => setSelectedStream(e.target.value)}
+                                className="w-full max-w-full min-w-0 box-border h-9 md:h-8 px-2.5 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden truncate"
+                              >
+                                {streamOptions.map(st => (
+                                  <option key={st} value={st}>{st}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="min-w-0 w-full">
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                Degree
+                              </label>
+                              <select
+                                value={selectedDegree}
+                                onChange={(e) => setSelectedDegree(e.target.value)}
+                                className="w-full max-w-full min-w-0 box-border h-9 md:h-8 px-2.5 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden truncate"
+                              >
+                                {degreeOptions.map(d => (
+                                  <option key={d} value={d}>{d}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="min-w-0 w-full">
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                State / Region
+                              </label>
+                              <select
+                                value={selectedState}
+                                onChange={(e) => setSelectedState(e.target.value)}
+                                className="w-full max-w-full min-w-0 box-border h-9 md:h-8 px-2.5 rounded-lg bg-slate-50/90 border border-slate-200/80 text-xs text-slate-900 focus:border-emerald-500 outline-hidden truncate"
+                              >
+                                {stateOptions.map(st => (
+                                  <option key={st} value={st}>{st}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="pt-0.5 space-y-1 min-w-0 w-full">
+                              <div className="flex items-center justify-between text-[11px] gap-2 min-w-0">
+                                <label className="font-semibold text-slate-500 text-[10px] truncate">
+                                  Max Tuition
+                                </label>
+                                <span className="font-semibold text-[#0B2545] shrink-0">
+                                  {maxBudgetINR >= 450000 ? 'Any' : `₹${(maxBudgetINR / 100000).toFixed(1)}L/yr`}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min="80000"
+                                max="450000"
+                                step="20000"
+                                value={maxBudgetINR}
+                                onChange={(e) => setMaxBudgetINR(parseInt(e.target.value))}
+                                className="w-full max-w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
+                              />
+                            </div>
+
+                            <label className="flex items-center gap-2 pt-0.5 cursor-pointer text-[11px] text-slate-700 font-medium min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={hasNepaliCommunity}
+                                onChange={(e) => setHasNepaliCommunity(e.target.checked)}
+                                className="rounded border-slate-300 text-orange-600 focus:ring-orange-500 shrink-0"
+                              />
+                              <span className="break-words">🇳🇵 Nepali Seniors On-Campus</span>
+                            </label>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                            <button
+                              type="button"
+                              data-testid="filter-popover-reset-btn"
+                              onClick={handleResetFilters}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Reset</span>
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="filter-popover-apply-btn"
+                              onClick={() => setMobileFilterOpen(false)}
+                              className="px-4 py-1.5 rounded-lg bg-[#0B2545] hover:bg-[#163861] text-white text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                            >
+                              Apply
+                            </button>
+                          </div>
                         </div>
-
-                        <label className="flex items-center gap-1.5 pt-0.5 cursor-pointer text-[11px] text-slate-700 font-medium">
-                          <input
-                            type="checkbox"
-                            checked={hasNepaliCommunity}
-                            onChange={(e) => setHasNepaliCommunity(e.target.checked)}
-                            className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                          />
-                          <span>🇳🇵 Nepali Seniors On-Campus</span>
-                        </label>
-                      </div>
-
-                      <div className="pt-1.5 border-t border-slate-200/70 flex items-center justify-between gap-1.5">
-                        <button
-                          type="button"
-                          data-testid="filter-popover-reset-btn"
-                          onClick={handleResetFilters}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>Reset</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="filter-popover-apply-btn"
-                          onClick={() => setMobileFilterOpen(false)}
-                          className="px-3 py-1 rounded-lg bg-[#0B2545] hover:bg-[#163861] text-white text-[11px] font-semibold cursor-pointer transition-colors"
-                        >
-                          Apply
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                      </>,
+                      document.body
+                    )}
                 </div>
               </div>
             )}
@@ -659,10 +1079,125 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
               {latestMonthYearLabel}
             </span>
           </div>
+          {/* Compact Country Selector Strip (India + 26 Active Global Destinations) */}
+          <div className="flex items-center gap-1.5 pt-1 pb-0.5 border-t border-white/60 min-w-0">
+            <button
+              ref={countryDropdownTriggerRef}
+              type="button"
+              data-testid="directory-country-quick-select"
+              aria-label="Jump to study destination country"
+              aria-haspopup="listbox"
+              aria-expanded={countryDropdownOpen}
+              onClick={toggleCountryDropdown}
+              className="glass-input relative h-7 pl-2 pr-6 rounded-full text-[11px] font-bold text-[#0B2545] bg-white/85 hover:bg-white border border-slate-200/90 focus:border-[#0B2545] focus:outline-hidden shrink-0 cursor-pointer max-w-[132px] sm:max-w-[155px] inline-flex items-center gap-1 min-w-0"
+            >
+              <span className="truncate">
+                {selectedCountryMeta.name} (
+                {selectedCountryCode === 'IN'
+                  ? (countryCounts[selectedCountryCode] || 0) >= 750
+                    ? '750+'
+                    : countryCounts[selectedCountryCode] || 0
+                  : `${countryCounts[selectedCountryCode] || 0}+`}
+                )
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-500 absolute right-1.5 top-1/2 -translate-y-1/2 transition-transform duration-150 pointer-events-none ${
+                  countryDropdownOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {countryDropdownOpen &&
+              countryDropdownStyle &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={countryDropdownMenuRef}
+                  role="listbox"
+                  aria-label="Study destination countries"
+                  data-testid="directory-country-quick-select-menu"
+                  style={countryDropdownStyle}
+                  className="z-[9999] p-1 rounded-xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_14px_34px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/5 animate-in fade-in duration-100"
+                >
+                  {COUNTRY_CATALOG.map((country) => {
+                    const count = countryCounts[country.code] || 0;
+                    const badge = country.code === 'IN' ? (count >= 750 ? '750+' : count) : `${count}+`;
+                    const isSelected = selectedCountryCode === country.code;
+                    return (
+                      <button
+                        key={country.code}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        data-testid={`directory-country-option-${country.code.toLowerCase()}`}
+                        onClick={() => {
+                          handleSelectCountry(country.code);
+                          setCountryDropdownOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-left cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#0B2545] text-white'
+                            : 'text-slate-800 hover:bg-slate-100/90'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <CountryFlag country={country.code} size="xs" />
+                          <span className="truncate">{country.name}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <span
+                            className={`text-[10px] font-bold ${
+                              isSelected ? 'text-white/85' : 'text-slate-500'
+                            }`}
+                          >
+                            ({badge})
+                          </span>
+                          {isSelected && <Check className="w-3 h-3 text-white shrink-0" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>,
+                document.body
+              )}
+
+            <div
+              data-testid="directory-country-selector"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1 py-0.5"
+            >
+              {COUNTRY_CATALOG.map((country) => {
+                const count = countryCounts[country.code] || 0;
+                const isSelected = statusFilter === 'active' && selectedCountryCode === country.code;
+                return (
+                  <button
+                    key={country.code}
+                    type="button"
+                    data-testid={`country-chip-${country.code.toLowerCase()}`}
+                    onClick={() => handleSelectCountry(country.code)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                      isSelected
+                        ? 'bg-[#0B2545] text-white border-[#0B2545] shadow-2xs'
+                        : 'bg-white/75 hover:bg-white text-slate-700 border-slate-200/80 hover:border-blue-300'
+                    }`}
+                  >
+                    <CountryFlag country={country.code} size="xs" />
+                    <span>{country.name}</span>
+                    <span
+                      className={`px-1 py-0.2 rounded-full text-[9px] font-bold ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {country.code === 'IN' ? (count >= 750 ? '750+' : count) : `${count}+`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* Main Layout: Lightweight Inline Upcoming Countries Grid OR Restored Text-First University Cards */}
+      {/* Main Layout: Lightweight Inline Global Countries Grid OR Text-First University Cards */}
       <div className="w-full max-w-5xl mx-auto space-y-2.5 overflow-hidden">
         {statusFilter === 'upcoming' ? (
           <UpcomingDestinationsGrid
@@ -670,6 +1205,9 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
             totalCount={GLOBAL_STUDY_DESTINATIONS.length}
             searchTerm={searchTerm}
             onClearSearch={() => setSearchTerm('')}
+            countryCounts={countryCounts}
+            selectedCountryCode={selectedCountryCode}
+            onSelectCountry={(code) => handleSelectCountry(code)}
           />
         ) : (
           <>
@@ -694,7 +1232,7 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
               ) : filteredList.length === 0 ? (
                 <EmptyState
                   title="No universities match your filters"
-                  description="Try widening your tuition budget, clearing stream filters, or exploring other states in India."
+                  description="Try widening your tuition budget, clearing stream filters, or exploring other regions and destinations."
                   actionLabel="Reset All Filters"
                   onAction={handleResetFilters}
                 />
@@ -710,8 +1248,24 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
                         key={uni.id}
                         index={idx + 1}
                         university={uni}
-                        onViewProfile={setSelectedUniForModal}
-                        onApply={startAdmissionInquiry}
+                        onViewProfile={(u) => {
+                          trackClick({
+                            entityType: 'university',
+                            entityId: u.id,
+                            entityName: u.name,
+                            pagePath: '/universities'
+                          });
+                          setSelectedUniForModal(u);
+                        }}
+                        onApply={(u) => {
+                          trackClick({
+                            entityType: 'cta',
+                            entityId: u?.id || null,
+                            entityName: u?.name ? `Apply CTA: ${u.name}` : 'Apply Now CTA',
+                            pagePath: '/universities'
+                          });
+                          startAdmissionInquiry(u);
+                        }}
                         onEdit={(u) => setEditingUniversity(u)}
                         onDelete={() => setDeleteTargetUniversity(uni)}
                       />
@@ -741,11 +1295,48 @@ export const UniversityDirectory: React.FC<UniversityDirectoryProps> = ({
                 </div>
               )}
 
-              {/* Scannable Frosted-Glass Nepal Exam & Admission Guidance Roadmap */}
-              <NepalExamGuidanceRoadmap
-                selectedDegree={selectedDegree !== 'All' ? selectedDegree : undefined}
-                compactMobile={true}
-              />
+              {/* Subtle International Footer CTA Card */}
+              {!isIndiaSelected && (
+                <div
+                  data-testid="intl-directory-footer-cta"
+                  className="glass-uni-card-surface rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-blue-200/70"
+                >
+                  <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                      <CountryFlag country={selectedCountryCode} size="xs" />
+                    </span>
+                    <p className="text-xs sm:text-sm font-medium text-slate-700 leading-snug">
+                      {INTERNATIONAL_FOOTER_CTA_COPY}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="intl-footer-apply-cta"
+                    onClick={() =>
+                      openAdmissionInquiry(
+                        `${selectedCountryMeta.name} University Counseling`,
+                        `Global Directory (${selectedCountryMeta.name})`,
+                        '',
+                        {
+                          countryCode: selectedCountryMeta.code,
+                          countryName: selectedCountryMeta.name
+                        }
+                      )
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-xs transition-colors"
+                  >
+                    Apply / Request Counseling
+                  </button>
+                </div>
+              )}
+
+              {/* Scannable Frosted-Glass Nepal Exam & Admission Guidance Roadmap (India Only) */}
+              {isIndiaSelected && (
+                <NepalExamGuidanceRoadmap
+                  selectedDegree={selectedDegree !== 'All' ? selectedDegree : undefined}
+                  compactMobile={true}
+                />
+              )}
             </div>
           </>
         )}

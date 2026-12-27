@@ -231,7 +231,7 @@ export const EmailNotificationCenter: React.FC<EmailNotificationCenterProps> = (
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
                 <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
                   <span className="font-extrabold text-orange-600 text-base">UniKhoj</span>
-                  <span className="text-slate-400 font-mono text-[11px]">LEAD-2026-PREVIEW</span>
+                  <span className="text-slate-400 font-mono text-[11px]">LEAD-2027-PREVIEW</span>
                 </div>
 
                 <div className="space-y-1">
@@ -248,7 +248,7 @@ export const EmailNotificationCenter: React.FC<EmailNotificationCenterProps> = (
                 </div>
 
                 <div className="p-3 bg-orange-50/60 rounded-lg border border-orange-100 text-orange-900 text-[11px] leading-relaxed">
-                  "Seeking direct SAARC international quota admission and hostel reservation for 2026 batch."
+                  "Seeking direct SAARC international quota admission and hostel reservation for 2027 batch."
                 </div>
 
                 <div className="pt-2 text-center">

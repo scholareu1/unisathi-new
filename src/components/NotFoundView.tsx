@@ -82,7 +82,7 @@ export const NotFoundView: React.FC<NotFoundViewProps> = ({
             onClick={() => setActiveTab('universities')}
             className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-medium transition-colors"
           >
-            Indian Universities Directory
+            Global Universities Directory
           </button>
           <button
             type="button"

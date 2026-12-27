@@ -56,7 +56,7 @@ export const HomepageQuickActions: React.FC<HomepageQuickActionsProps> = ({
     {
       title: 'Explore Universities',
       headline: '80+ UGC & AICTE Campuses',
-      description: 'Browse 80+ UGC & AICTE-recognized Indian campuses with CDC/TU equivalence, detailed fee breakdowns, hostel facilities, and Nepali student associations.',
+      description: 'Browse verified Global campuses with recognized degrees, detailed fee breakdowns, hostel facilities, and Nepali student associations.',
       tab: 'universities',
       icon: <Compass className="w-5 h-5 sm:w-6 sm:h-6" />,
       iconBg: 'bg-blue-50',
@@ -80,7 +80,7 @@ export const HomepageQuickActions: React.FC<HomepageQuickActionsProps> = ({
     {
       title: 'Scholarships & Grants',
       headline: 'COMPEX, ICCR & SAARC Waivers',
-      description: 'Access 50+ verified scholarship opportunities including Embassy of India COMPEX, ICCR Golden Jubilee, and institutional fee waivers up to 100%.',
+      description: 'Access 50+ verified Global scholarship opportunities including COMPEX, ICCR Golden Jubilee, and institutional fee waivers up to 100%.',
       tab: 'scholarships',
       icon: <Award className="w-5 h-5 sm:w-6 sm:h-6" />,
       iconBg: 'bg-amber-50',
@@ -101,7 +101,7 @@ export const HomepageQuickActions: React.FC<HomepageQuickActionsProps> = ({
     },
     {
       label: 'Talk to Senior Mentor',
-      hint: 'Nepali students in India',
+      hint: 'Nepali students worldwide',
       tab: 'connect' as NavigationTab,
       icon: <Users className="w-4 h-4 text-rose-600" />
     },
@@ -146,7 +146,7 @@ export const HomepageQuickActions: React.FC<HomepageQuickActionsProps> = ({
 
           <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="font-medium">100% Free Academic Guidance for Nepali Students</span>
+            <span className="font-medium">Free Academic Guidance for Nepali Students</span>
           </div>
         </div>
 

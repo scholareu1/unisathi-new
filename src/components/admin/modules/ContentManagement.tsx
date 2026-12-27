@@ -835,7 +835,7 @@ export const ContentManagement: React.FC<ContentManagementProps> = ({
                     required
                     value={kTitle}
                     onChange={e => setKTitle(e.target.value)}
-                    placeholder="e.g., COMPEX 2026 Age & Subject Requirements"
+                    placeholder="e.g., COMPEX 2027 Age & Subject Requirements"
                     className="w-full py-2 px-3 border border-slate-300 rounded-lg text-slate-900"
                   />
                 </div>
@@ -940,7 +940,7 @@ export const ContentManagement: React.FC<ContentManagementProps> = ({
                     required
                     value={docName}
                     onChange={e => setDocName(e.target.value)}
-                    placeholder="e.g., VIT_SAARC_Fee_Structure_2026.txt"
+                    placeholder="e.g., VIT_SAARC_Fee_Structure_2027.txt"
                     className="w-full py-2 px-3 border border-slate-300 rounded-lg text-slate-900"
                   />
                 </div>

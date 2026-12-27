@@ -93,6 +93,63 @@ export function resolveLegacyRedirectUrl(pathname: string): string | null {
   return null;
 }
 
+const CANONICAL_ROOT_HOST = 'unikhoj.com';
+const CANONICAL_WWW_HOST = 'www.unikhoj.com';
+const CANONICAL_HTTPS_ORIGIN = `https://${CANONICAL_ROOT_HOST}`;
+
+/**
+ * Ensures any `www.unikhoj.com` or `http://unikhoj.com` origin always normalizes
+ * to the single canonical `https://unikhoj.com` origin while leaving preview/local hosts intact.
+ */
+export function normalizeCanonicalOrigin(origin: string): string {
+  const trimmed = String(origin || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_PLATFORM_ORIGIN;
+  try {
+    const parsed = new URL(trimmed);
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname === CANONICAL_ROOT_HOST || hostname === CANONICAL_WWW_HOST) {
+      return CANONICAL_HTTPS_ORIGIN;
+    }
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Returns a permanent 301 destination (`https://unikhoj.com/...`) when a request hits
+ * `www.unikhoj.com` (HTTP or HTTPS) or `http://unikhoj.com`, preventing split SEO equity
+ * across domain variants. Returns `null` for `https://unikhoj.com`, localhost, and preview hosts.
+ */
+export function resolveCanonicalHostRedirect(
+  rawHost: string | string[] | undefined,
+  rawProto: string | string[] | undefined,
+  rawOriginalUrl: string | undefined
+): string | null {
+  const hostHeader = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const protoHeader = Array.isArray(rawProto) ? rawProto[0] : rawProto;
+  const hostname = String(hostHeader || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, '');
+  const proto = String(protoHeader || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+
+  const shouldRedirect =
+    hostname === CANONICAL_WWW_HOST ||
+    (hostname === CANONICAL_ROOT_HOST && proto === 'http');
+
+  if (!shouldRedirect) return null;
+
+  // Prevent open redirects by normalizing the path strictly to a single leading slash
+  const rawUrl = String(rawOriginalUrl || '/').trim() || '/';
+  const safePath = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : `/${rawUrl.replace(/^\/+/, '')}`;
+  return `${CANONICAL_HTTPS_ORIGIN}${safePath}`;
+}
+
 /**
  * Computes the incremental follow-through stagger delays (index * 40ms) for hamburger menu items.
  */

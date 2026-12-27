@@ -6,23 +6,39 @@ import {
   Trash2,
   ExternalLink,
   MapPin,
-  Users,
   CheckCircle2,
   Eye,
   EyeOff,
   Archive,
   AlertTriangle,
-  Star
+  Star,
+  Upload,
+  X,
+  Globe2
 } from 'lucide-react';
 import { University, PublishStatus } from '../../../types/index.ts';
 import { formatCurrency } from '../../../utils/matching.ts';
 import { normalizePublishStatus } from '../../../utils/platformEnhancements.ts';
 import { sanitizeSafeUrl } from '../../../utils/adminControlCenter.ts';
+import {
+  COUNTRY_CATALOG,
+  SupportedCountryCode,
+  filterUniversitiesByCountry,
+  formatRankingBadge,
+  formatYearlyFeeDisplayUSD,
+  getCountryByCode,
+  getCountryUniversityCounts,
+  isIndiaCountry,
+  resolveUniversityCountryCode
+} from '../../../utils/countryCatalog.ts';
+import { CountryFlag } from '../../CountryFlag.tsx';
 import { UniversityEditModal } from '../modals/UniversityEditModal.tsx';
 import { UniversityLogo } from '../../UniversityLogo.tsx';
 
 interface UniversityManagementProps {
   universities: University[];
+  adminToken?: string | null;
+  onToast?: (message: string, type?: 'success' | 'error') => void;
   onAddUniversity?: (uni?: any) => void;
   onEditUniversity?: (uni: University) => void;
   onUpdateUniversity?: (uni: University) => void;
@@ -46,6 +62,8 @@ export function matchesUniversityVisibilityTab(
 
 export const UniversityManagement: React.FC<UniversityManagementProps> = ({
   universities,
+  adminToken,
+  onToast,
   onAddUniversity,
   onEditUniversity,
   onUpdateUniversity,
@@ -57,6 +75,7 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
   canEdit
 }) => {
   const hasEditAccess = canEdit ?? canManageContent ?? true;
+  const [selectedCountryCode, setSelectedCountryCode] = useState<SupportedCountryCode>('IN');
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -66,29 +85,60 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUniversity, setEditingUniversity] = useState<University | null>(null);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkInput, setBulkInput] = useState('');
+  const [bulkMode, setBulkMode] = useState<'csv' | 'json'>('csv');
+  const [bulkError, setBulkError] = useState('');
+  const [isBulkSubmitting, setIsBulkSubmitting] = useState(false);
 
-  const triggerToast = (msg: string) => {
+  const selectedCountryMeta = useMemo(
+    () => getCountryByCode(selectedCountryCode),
+    [selectedCountryCode]
+  );
+  const isIndiaSelected = selectedCountryMeta.isIndia;
+
+  const countryCounts = useMemo(
+    () => getCountryUniversityCounts(universities, { publishedOnly: false }),
+    [universities]
+  );
+
+  // Strict country isolation: every list, filter, and badge count operates ONLY on the active country
+  const countryUniversities = useMemo(
+    () => filterUniversitiesByCountry(universities, selectedCountryCode),
+    [universities, selectedCountryCode]
+  );
+
+  const triggerToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setFeedbackToast(msg);
-    setTimeout(() => setFeedbackToast(null), 3200);
+    onToast?.(msg, type);
+    setTimeout(() => setFeedbackToast(null), 3600);
+  };
+
+  const handleSelectCountry = (nextCode: SupportedCountryCode) => {
+    setSelectedCountryCode(nextCode);
+    setStateFilter('All');
+    setTypeFilter('All');
+    setSearchQuery('');
+    setVisibilityFilter('All');
   };
 
   const states = useMemo(() => {
     const s = new Set<string>();
-    universities.forEach(u => {
+    countryUniversities.forEach(u => {
       if (u.state && u.state.trim()) s.add(u.state.trim());
     });
     return ['All', ...Array.from(s).sort()];
-  }, [universities]);
+  }, [countryUniversities]);
 
   const counts = useMemo(() => {
     return {
-      total: universities.length,
-      featured: universities.filter(u => matchesUniversityVisibilityTab(u, 'featured')).length,
-      published: universities.filter(u => matchesUniversityVisibilityTab(u, 'published')).length,
-      draft: universities.filter(u => matchesUniversityVisibilityTab(u, 'draft')).length,
-      archived: universities.filter(u => matchesUniversityVisibilityTab(u, 'archived')).length
+      total: countryUniversities.length,
+      featured: countryUniversities.filter(u => matchesUniversityVisibilityTab(u, 'featured')).length,
+      published: countryUniversities.filter(u => matchesUniversityVisibilityTab(u, 'published')).length,
+      draft: countryUniversities.filter(u => matchesUniversityVisibilityTab(u, 'draft')).length,
+      archived: countryUniversities.filter(u => matchesUniversityVisibilityTab(u, 'archived')).length
     };
-  }, [universities]);
+  }, [countryUniversities]);
 
   const matchesSearchAndDropdowns = (uni: University, qRaw: string, stFilter: string, tpFilter: string): boolean => {
     const q = qRaw.toLowerCase().trim();
@@ -113,7 +163,7 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
   const handleSelectVisibilityTab = (nextTab: 'All' | PublishStatus | 'featured') => {
     setVisibilityFilter(nextTab);
     // Ensure switching to Drafts, Archived, Featured, or any tab never hides items due to a previous state/type/search filter
-    const tabItems = universities.filter(u => matchesUniversityVisibilityTab(u, nextTab));
+    const tabItems = countryUniversities.filter(u => matchesUniversityVisibilityTab(u, nextTab));
     const matchingWithCurrentFilters = tabItems.filter(u =>
       matchesSearchAndDropdowns(u, searchQuery, stateFilter, typeFilter)
     );
@@ -139,11 +189,101 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
   };
 
   const filteredUniversities = useMemo(() => {
-    return universities.filter(uni => {
+    return countryUniversities.filter(uni => {
       if (!matchesUniversityVisibilityTab(uni, visibilityFilter)) return false;
       return matchesSearchAndDropdowns(uni, searchQuery, stateFilter, typeFilter);
     });
-  }, [universities, searchQuery, stateFilter, typeFilter, visibilityFilter]);
+  }, [countryUniversities, searchQuery, stateFilter, typeFilter, visibilityFilter]);
+
+  const parseBulkRows = (): any[] => {
+    const raw = bulkInput.trim();
+    if (!raw) throw new Error('Paste CSV lines or a JSON array before importing.');
+    if (bulkMode === 'json') {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        throw new Error('JSON must be a non-empty array of university objects.');
+      }
+      return parsed;
+    }
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const dataLines = lines[0].toLowerCase().startsWith('name,') ? lines.slice(1) : lines;
+    if (dataLines.length === 0) throw new Error('No university rows found in CSV input.');
+    return dataLines.map((line) => {
+      const cols = line.split(',').map(c => c.trim());
+      const [name, city, state, rankVal, feeMin, feeMax, website, coursesStr] = cols;
+      const parsedCourses = (coursesStr || '')
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map((cName, idx) => ({
+          id: `course-${Date.now()}-${idx}`,
+          name: cName,
+          degree: 'Bachelor',
+          stream: 'Engineering & Tech',
+          duration: '3 - 4 Years',
+          annualTuitionINR: 0,
+          annualTuitionUSD: Number(feeMin) || undefined,
+          eligibility: 'NEB +2 / High School Diploma + English Proficiency',
+          minPercentageNEB: 60,
+          scholarshipUpTo: 'Merit Scholarships Available'
+        }));
+      return {
+        name: name || '',
+        city: city || selectedCountryMeta.name,
+        state: state || selectedCountryMeta.name,
+        rankingValue: rankVal || '',
+        yearlyFeeMin: Number(feeMin) || undefined,
+        yearlyFeeMax: Number(feeMax) || Number(feeMin) || undefined,
+        officialWebsite: website || '',
+        courses: parsedCourses.length > 0 ? parsedCourses : undefined
+      };
+    }).filter(r => r.name);
+  };
+
+  const handleBulkImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBulkError('');
+    let rows: any[] = [];
+    try {
+      rows = parseBulkRows();
+    } catch (err: any) {
+      setBulkError(err?.message || 'Invalid bulk import format.');
+      return;
+    }
+    if (rows.length === 0 || rows.length > 200) {
+      setBulkError('Provide between 1 and 200 universities per bulk import.');
+      return;
+    }
+    setIsBulkSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/universities/bulk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {})
+        },
+        body: JSON.stringify({
+          countryCode: selectedCountryCode,
+          universities: rows
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || `Bulk import failed (${res.status}).`);
+      }
+      const imported: University[] = Array.isArray(json.universities) ? json.universities : [];
+      if (onAddUniversity) {
+        imported.forEach((uni) => onAddUniversity(uni));
+      }
+      triggerToast(`Imported ${imported.length} universities into ${selectedCountryMeta.fullName} (${selectedCountryCode}).`);
+      setBulkInput('');
+      setIsBulkModalOpen(false);
+    } catch (err: any) {
+      setBulkError(err?.message || 'Failed to import universities.');
+    } finally {
+      setIsBulkSubmitting(false);
+    }
+  };
 
   const handleQuickVisibility = (uni: University, nextStatus: PublishStatus) => {
     if (onTogglePublic) {
@@ -219,7 +359,7 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="bg-slate-100 p-1 rounded-lg flex items-center text-xs font-semibold">
             <button
               type="button"
@@ -242,18 +382,88 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
           </div>
 
           {hasEditAccess && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingUniversity(null);
-                setIsModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-orange-600 hover:bg-orange-700 text-white transition-colors shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add University</span>
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid="admin-bulk-import-btn"
+                onClick={() => {
+                  setBulkError('');
+                  setIsBulkModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition-colors shadow-xs cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Bulk Import</span>
+              </button>
+              <button
+                type="button"
+                data-testid="admin-add-university-btn"
+                onClick={() => {
+                  setEditingUniversity(null);
+                  setIsModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-orange-600 hover:bg-orange-700 text-white transition-colors shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add University</span>
+              </button>
+            </>
           )}
+        </div>
+      </div>
+
+      {/* Prominent Compact Country Selector (Strict Country Isolation) */}
+      <div
+        data-testid="admin-country-selector"
+        className="bg-white border border-slate-200 rounded-2xl p-3 shadow-xs space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+            <Globe2 className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>Active Country Scope:</span>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-200">
+              <CountryFlag country={selectedCountryCode} size="sm" />
+              <span>{selectedCountryMeta.fullName} ({counts.total})</span>
+            </span>
+          </div>
+          <select
+            data-testid="admin-country-select-dropdown"
+            aria-label="Select country to manage universities"
+            value={selectedCountryCode}
+            onChange={e => handleSelectCountry(e.target.value as SupportedCountryCode)}
+            className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-900"
+          >
+            {COUNTRY_CATALOG.map(c => (
+              <option key={c.code} value={c.code}>
+                {c.name} ({countryCounts[c.code] || 0}) — {c.currency}/{c.rankingType}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {COUNTRY_CATALOG.map(c => {
+            const isSelected = c.code === selectedCountryCode;
+            const cCount = countryCounts[c.code] || 0;
+            return (
+              <button
+                key={c.code}
+                type="button"
+                data-testid={`admin-country-pill-${c.code}`}
+                onClick={() => handleSelectCountry(c.code)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <CountryFlag country={c.code} size="xs" />
+                <span>{c.name}</span>
+                <span className={isSelected ? 'text-slate-300 font-mono' : 'text-slate-400 font-mono'}>
+                  ({cCount})
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -321,7 +531,11 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
             >
               {states.map(st => (
                 <option key={st} value={st}>
-                  {st === 'All' ? 'All Indian States' : st}
+                  {st === 'All'
+                    ? isIndiaSelected
+                      ? 'All Indian States'
+                      : `All ${selectedCountryMeta.name} Regions`
+                    : st}
                 </option>
               ))}
             </select>
@@ -386,6 +600,11 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
                     const pubStatus: PublishStatus = normalizePublishStatus(uni.publishStatus);
                     const safeWebsiteUrl = sanitizeSafeUrl(uni.officialWebsite);
 
+                    const uniIsIndia = isIndiaCountry(uni);
+                    const uniCountryMeta = getCountryByCode(resolveUniversityCountryCode(uni));
+                    const rankBadge = formatRankingBadge(uni);
+                    const intlFeeLabel = formatYearlyFeeDisplayUSD(uni);
+
                     return (
                       <tr key={uni.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3.5 px-4">
@@ -412,24 +631,40 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-500 font-mono">
-                                {uni.shortName} · Est. {uni.established} · {uni.nepalSupport.nepaliStudentCount}+ Nepali students
+                                {uniIsIndia
+                                  ? `${uni.shortName} · Est. ${uni.established} · ${uni.nepalSupport.nepaliStudentCount}+ Nepali students`
+                                  : `${uni.shortName} · ${uniCountryMeta.name} · ${uni.intakeMonths || uniCountryMeta.intakeText}`}
                               </div>
                             </div>
                           </div>
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <div className="font-medium text-slate-800">
-                            {uni.city}, {uni.state}
+                          <div className="font-medium text-slate-800 flex items-center gap-1.5">
+                            {!uniIsIndia && <CountryFlag country={uniCountryMeta.code} size="xs" />}
+                            <span>{uni.city}, {uni.state}</span>
                           </div>
                           <div className="text-[11px] text-slate-500">{uni.type}</div>
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <div className="font-semibold text-slate-800">NAAC {uni.naacGrade}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
-                            {uni.nirfRanking ? `NIRF #${uni.nirfRanking}` : 'UGC Approved'}
-                          </div>
+                          {uniIsIndia ? (
+                            <>
+                              <div className="font-semibold text-slate-800">NAAC {uni.naacGrade}</div>
+                              <div className="text-[11px] text-slate-500 font-mono">
+                                {uni.nirfRanking ? `NIRF #${uni.nirfRanking}` : 'UGC Approved'}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="font-semibold text-slate-800">
+                                {rankBadge || 'QS Ranked'}
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono">
+                                {uniCountryMeta.fullName}
+                              </div>
+                            </>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -437,7 +672,7 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
                             {uni.courses.length} Courses Listed
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono">
-                            From {formatCurrency(minFee, 'INR')}/yr
+                            {uniIsIndia ? `From ${formatCurrency(minFee, 'INR')}/yr` : intlFeeLabel}
                           </div>
                         </td>
 
@@ -584,12 +819,20 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 text-xs">
                   <div>
-                    <div className="text-[10px] text-slate-400 uppercase">NAAC</div>
-                    <div className="font-bold text-slate-800 mt-0.5">{uni.naacGrade}</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {isIndiaCountry(uni) ? 'NAAC' : 'RANK'}
+                    </div>
+                    <div className="font-bold text-slate-800 mt-0.5 truncate">
+                      {isIndiaCountry(uni) ? uni.naacGrade : (formatRankingBadge(uni) || 'Global')}
+                    </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-400 uppercase">Courses</div>
-                    <div className="font-bold text-slate-800 mt-0.5">{uni.courses.length}</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {isIndiaCountry(uni) ? 'Courses' : 'Tuition'}
+                    </div>
+                    <div className="font-bold text-slate-800 mt-0.5 truncate">
+                      {isIndiaCountry(uni) ? uni.courses.length : formatYearlyFeeDisplayUSD(uni)}
+                    </div>
                   </div>
                   <div>
                     <div className="text-[10px] text-slate-400 uppercase">Status</div>
@@ -725,11 +968,127 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
         </div>
       )}
 
+      {/* Country-Locked Bulk Import Modal (JSON or CSV) */}
+      {isBulkModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleBulkImportSubmit}
+            className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <CountryFlag country={selectedCountryCode} size="md" />
+                <div>
+                  <h3 className="text-sm font-extrabold">
+                    Bulk Import into {selectedCountryMeta.fullName} ({selectedCountryCode})
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Locked strictly to {selectedCountryMeta.name} — uses {selectedCountryMeta.currency} and {selectedCountryMeta.rankingType} ranking.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBulkModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="inline-flex rounded-lg bg-slate-100 p-1 font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setBulkMode('csv')}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${bulkMode === 'csv' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
+                  >
+                    CSV Rows
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkMode('json')}
+                    className={`px-3 py-1 rounded-md cursor-pointer ${bulkMode === 'json' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
+                  >
+                    JSON Array
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (bulkMode === 'csv') {
+                      setBulkInput(
+                        `name,city,state,qsRank,yearlyFeeMin,yearlyFeeMax,website,courses\nSample University of ${selectedCountryMeta.name},${selectedCountryMeta.name},${selectedCountryMeta.name},120,25000,38000,https://example.edu,Computer Science|Data Science`
+                      );
+                    } else {
+                      setBulkInput(
+                        JSON.stringify(
+                          [
+                            {
+                              name: `Sample University of ${selectedCountryMeta.name}`,
+                              city: selectedCountryMeta.name,
+                              state: selectedCountryMeta.name,
+                              rankingValue: 120,
+                              yearlyFeeMin: 25000,
+                              yearlyFeeMax: 38000,
+                              officialWebsite: 'https://example.edu'
+                            }
+                          ],
+                          null,
+                          2
+                        )
+                      );
+                    }
+                  }}
+                  className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Insert Sample Template
+                </button>
+              </div>
+              {bulkError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+                  {bulkError}
+                </div>
+              )}
+              <textarea
+                rows={8}
+                value={bulkInput}
+                onChange={e => setBulkInput(e.target.value)}
+                placeholder={
+                  bulkMode === 'csv'
+                    ? 'name,city,state,qsRank,yearlyFeeMin,yearlyFeeMax,website,courses'
+                    : '[{"name":"University Name","city":"City","state":"State","rankingValue":50,"yearlyFeeMin":28000,"yearlyFeeMax":42000}]'
+                }
+                className="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50 focus:outline-hidden focus:ring-2 focus:ring-orange-500"
+              />
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsBulkModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-bold hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isBulkSubmitting}
+                  className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isBulkSubmitting ? 'Importing...' : `Import into ${selectedCountryMeta.name}`}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Add / Edit University Modal */}
       {isModalOpen && (
         <UniversityEditModal
           isOpen={isModalOpen}
           university={editingUniversity}
+          defaultCountryCode={selectedCountryCode}
           onClose={() => {
             setIsModalOpen(false);
             setEditingUniversity(null);
@@ -740,7 +1099,7 @@ export const UniversityManagement: React.FC<UniversityManagementProps> = ({
               triggerToast(`Updated "${saved.name}" (${saved.publishStatus || 'published'}).`);
             } else if (onAddUniversity) {
               onAddUniversity(saved);
-              triggerToast(`Added "${saved.name}" (${saved.publishStatus || 'published'}).`);
+              triggerToast(`Added "${saved.name}" to ${getCountryByCode(saved.countryCode).fullName}.`);
             }
             setIsModalOpen(false);
             setEditingUniversity(null);

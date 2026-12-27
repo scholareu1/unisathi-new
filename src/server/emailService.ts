@@ -977,9 +977,23 @@ export async function sendEmailOtpCode(params: {
   const cleanCode = (params.otpCode || '').trim();
   const studentName = (params.fullName || 'Student').trim();
   const isRecovery = params.purpose === 'recovery';
-  const appUrl = getConfiguredAppUrl();
+  const rawAppUrl = getConfiguredAppUrl();
+  const isEphemeralPreviewUrl = /(?:^https?:\/\/(?:localhost|127\.0\.0\.1)|\.run\.app\b|\bais-(?:dev|pre)-)/i.test(
+    rawAppUrl
+  );
+  const appUrl = isEphemeralPreviewUrl ? 'https://unikhoj.com' : rawAppUrl;
   const appDomainLabel = appUrl.replace(/^https?:\/\//i, '');
-  const adminReplyTo = getAdminNotificationRecipients()[0] || 'no-reply@unikhoj.com';
+  const rawAdminReplyTo = getAdminNotificationRecipients()[0] || '';
+  const smtpFromRaw = resolveSmtpConfig().from;
+  const fromEmailMatch = smtpFromRaw.match(/<([^>\s]+@[^>\s]+)>/);
+  const senderDomain = (fromEmailMatch?.[1] || smtpFromRaw).split('@')[1]?.toLowerCase() || '';
+  const replyToDomain = rawAdminReplyTo.split('@')[1]?.toLowerCase() || '';
+  const otpReplyTo =
+    rawAdminReplyTo &&
+    senderDomain &&
+    replyToDomain === senderDomain
+      ? rawAdminReplyTo
+      : undefined;
 
   const subject = isRecovery
     ? `${cleanCode} is your UniKhoj Password Recovery Code`
@@ -1034,7 +1048,7 @@ export async function sendEmailOtpCode(params: {
 
   return dispatchTransactionalEmail({
     to: [targetEmail],
-    replyTo: adminReplyTo,
+    replyTo: otpReplyTo,
     subject,
     html,
     text,

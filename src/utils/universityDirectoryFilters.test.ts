@@ -11,18 +11,18 @@ import {
   prioritizeActiveAndUpcomingUniversities,
 } from './universityDirectoryFilters';
 
-test('formatLatestMonthYear dynamically formats current month and year and rolls over cleanly', () => {
-  const dec2026 = new Date(2026, 11, 13); // December 13, 2026
-  const jan2027 = new Date(2027, 0, 1); // January 1, 2027
-  assert.equal(formatLatestMonthYear(dec2026), 'Latest: December 2026');
-  assert.equal(formatLatestMonthYear(jan2027), 'Latest: January 2027');
+test('formatLatestMonthYear returns evergreen Latest 2027 label without month names', () => {
+  const dec = new Date(2026, 11, 13);
+  const jan = new Date(2027, 0, 1);
+  assert.equal(formatLatestMonthYear(dec), 'Latest 2027');
+  assert.equal(formatLatestMonthYear(jan), 'Latest 2027');
 });
 
 test('formatAvailableUniversitiesLabel binds dynamically and falls back to 785 when empty', () => {
-  assert.equal(formatAvailableUniversitiesLabel(785), '785 Indian Universities Available');
-  assert.equal(formatAvailableUniversitiesLabel(792), '792 Indian Universities Available');
-  assert.equal(formatAvailableUniversitiesLabel(0), '785 Indian Universities Available');
-  assert.equal(formatAvailableUniversitiesLabel(-5), '785 Indian Universities Available');
+  assert.equal(formatAvailableUniversitiesLabel(785), '785 Global Universities Available');
+  assert.equal(formatAvailableUniversitiesLabel(792), '792 Global Universities Available');
+  assert.equal(formatAvailableUniversitiesLabel(0), '785 Global Universities Available');
+  assert.equal(formatAvailableUniversitiesLabel(-5), '785 Global Universities Available');
 });
 
 test('status filter order puts Active and Upcoming first', () => {
@@ -31,12 +31,13 @@ test('status filter order puts Active and Upcoming first', () => {
   assert.equal(DIRECTORY_TOOLBAR_CONTROL_ORDER[1], 'Upcoming');
 });
 
-test('GLOBAL_STUDY_DESTINATIONS contains all 16 upcoming countries and filterUpcomingDestinations returns all 16 on empty search', () => {
-  assert.equal(GLOBAL_STUDY_DESTINATIONS.length, 16);
+test('GLOBAL_STUDY_DESTINATIONS contains all 26 active countries and filterUpcomingDestinations returns all 26 on empty search', () => {
+  assert.equal(GLOBAL_STUDY_DESTINATIONS.length, 26);
+  assert.ok(GLOBAL_STUDY_DESTINATIONS.every((d) => d.status === 'active'));
   const all = filterUpcomingDestinations(GLOBAL_STUDY_DESTINATIONS, '');
-  assert.equal(all.length, 16);
+  assert.equal(all.length, 26);
   const whitespace = filterUpcomingDestinations(GLOBAL_STUDY_DESTINATIONS, '   ');
-  assert.equal(whitespace.length, 16);
+  assert.equal(whitespace.length, 26);
 });
 
 test('filterUpcomingDestinations filters case-insensitively by country name, code, or intake text', () => {

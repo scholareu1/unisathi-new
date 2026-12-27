@@ -410,7 +410,7 @@ Source: Ministry of Education, Nepal & TU CDC.`,
       sourceUrl: 'https://tucdc.edu.np',
       sourceName: 'TU Curriculum Development Centre',
       verifiedStatus: true,
-      verifiedDate: '2026-03-01',
+      verifiedDate: '2027-03-01',
       tags: ['TU equivalence', 'Tribhuvan University', 'visa', 'Indo-Nepal treaty', 'recognition']
     },
     {
@@ -428,7 +428,7 @@ Admission is not guaranteed until formal evaluation by the university admissions
       sourceUrl: 'https://forms.gle/5SGgKeqhjsdm9u2P9',
       sourceName: 'UniMatch Official Engine',
       verifiedStatus: true,
-      verifiedDate: '2026-03-15',
+      verifiedDate: '2027-03-15',
       tags: ['UniMatch', '10 minutes', 'matching', 'recommendation', 'forms.gle']
     },
     {
@@ -444,7 +444,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://unikhoj.com',
       sourceName: 'UniKhoj Birgunj Head Office',
       verifiedStatus: true,
-      verifiedDate: '2026-03-20',
+      verifiedDate: '2027-03-20',
       tags: ['counselor', 'support', 'human handoff', 'birgunj', 'kathmandu', 'phone', 'whatsapp']
     },
     {
@@ -460,7 +460,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://neb.gov.np',
       sourceName: 'National Examination Board & AIU Equivalence',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['NEB', 'GPA', 'percentage', 'conversion', 'Class 12', '+2', 'eligibility', 'marks', 'A+', 'B+']
     },
     {
@@ -475,7 +475,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://www.indembkathmandu.gov.np',
       sourceName: 'Embassy of India Kathmandu (Education Wing)',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['COMPEX', 'Indian Embassy', 'Kathmandu', 'scholarship', 'exam pattern', 'B.Tech', 'Birgunj', 'B.Sc Agriculture', 'B.Sc Food Tech']
     },
     {
@@ -490,7 +490,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://a2ascholarships.iccr.gov.in',
       sourceName: 'Indian Council for Cultural Relations (ICCR)',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['ICCR', 'Atal Bihari Vajpayee', 'Silver Jubilee', 'A2A portal', 'stipend', 'scholarship', 'SAARC']
     },
     {
@@ -506,7 +506,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://noc.moest.gov.np',
       sourceName: 'MOEST NOC & Nepal Professional Councils (NEC/NMC/NPC/NNC)',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['TU equivalence', 'NEC', 'NMC', 'NPC', 'NNC', 'NHPC', 'PCI', 'INC', 'MEC', 'NOC', 'noc.moest.gov.np', 'council', 'licensing']
     },
     {
@@ -526,7 +526,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://unikhoj.com',
       sourceName: 'UniKhoj Birgunj Head Office (+977 9805007407)',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['border', 'transit', 'Birgunj', 'Raxaul', 'train', 'Satyagraha Express', 'Sadbhavana Express', 'INR', 'Nepal SBI Bank', 'Everest Bank', 'Nabil Bank', 'Nagarikta']
     },
     {
@@ -547,7 +547,7 @@ Services: Document verification, scholarship form checking, SAARC quota seat boo
       sourceUrl: 'https://unikhoj.com',
       sourceName: 'UniKhoj Student Welfare Cell',
       verifiedStatus: true,
-      verifiedDate: '2026-03-25',
+      verifiedDate: '2027-03-25',
       tags: ['hostel', 'mess', 'food', 'Nepali food', 'safety', 'girls safety', 'accommodation']
     },
     {
@@ -561,7 +561,7 @@ Privacy: Senior student direct contact info is never disclosed without mutual co
       sourceUrl: 'https://unikhoj.com/connect',
       sourceName: 'UniKhoj Senior Ambassador Network',
       verifiedStatus: true,
-      verifiedDate: '2026-03-18',
+      verifiedDate: '2027-03-18',
       tags: ['connect with student', 'seniors', 'mentorship', 'zoom', 'whatsapp', 'nepali seniors']
     }
   );

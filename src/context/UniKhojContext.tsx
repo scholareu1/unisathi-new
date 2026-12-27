@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { getBehaviorSessionId, stitchBehaviorIdentity, trackLeadSubmit } from '../services/behaviorTracker.ts';
+import { shouldSkipThrottledFetch } from '../utils/resilience.ts';
 import { 
   University, 
   Scholarship, 
@@ -9,6 +11,7 @@ import {
   UniMatchProfile,
   UniversityCourse,
   StoryItem,
+  StudentStoryItem,
   UniMatchRuleConfig,
   WebsiteContentConfig
 } from '../types/index.ts';
@@ -26,6 +29,12 @@ import {
   INITIAL_MENTORS, 
   INITIAL_COMMUNITY_QA
 } from '../data/mockData.ts';
+import { INTERNATIONAL_UNIVERSITIES } from '../data/internationalUniversities.ts';
+
+const COMBINED_SEED_UNIVERSITIES: University[] = [
+  ...INITIAL_UNIVERSITIES,
+  ...INTERNATIONAL_UNIVERSITIES
+];
 import {
   clearAllUserBrowserStorage,
   isRecordOwnedByUser,
@@ -67,8 +76,10 @@ import {
   filterPublishedRecords,
   getCanonicalUniversityInstitutionKey,
   normalizePublishStatus,
-  reconcileInitialCatalogWithDeletions
+  reconcileInitialCatalogWithDeletions,
+  resolveUniversityFeaturedFlag
 } from '../utils/platformEnhancements.ts';
+import { apiUrl } from '../utils/apiConfig.ts';
 import { DEFAULT_UNIMATCH_RULES, sortUniversitiesByNirfRanking } from '../utils/matching.ts';
 import { runWithDelayedLoader, HEAVY_TASK_LOADER_THRESHOLD_MS } from '../utils/performanceOptimization.ts';
 import {
@@ -114,7 +125,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentConfig = {
   aiRagEnabled: true,
   aiFeeCalculatorEnabled: true,
   aiModel: 'gemini-4-hydrogen',
-  announcementBannerText: '2026–27 SAARC Merit & Embassy COMPEX Scholarship Guidance Desk Open at Birgunj Head Office (+977 9805007407)',
+  announcementBannerText: '2027 SAARC Merit & Embassy COMPEX Scholarship Guidance Desk Open at Birgunj Head Office (+977 9805007407)',
   announcementBannerActive: true,
   heroTagline: 'One Dream | One Journey | One Khoj',
   supportOfficeHours: 'Sun – Fri: 9:00 AM – 6:00 PM NPT (Birgunj Head Office)',
@@ -220,6 +231,9 @@ interface UniKhojContextType {
   addStory: (story: StoryItem) => Promise<{ success: boolean; error?: string }>;
   updateStory: (story: StoryItem) => Promise<{ success: boolean; error?: string }>;
   deleteStory: (id: string) => Promise<{ success: boolean; error?: string }>;
+  studentStories: StudentStoryItem[];
+  studentStoriesLoaded: boolean;
+  refreshStudentStories: (force?: boolean) => Promise<StudentStoryItem[]>;
   compareList: string[];
   addToCompare: (id: string) => boolean;
   removeFromCompare: (id: string) => void;
@@ -273,10 +287,18 @@ interface UniKhojContextType {
     isOpen: boolean;
     mode: 'admission' | 'free_advice';
     targetUniversity: string;
+    targetUniversityId?: string;
+    targetCountryCode?: string;
+    targetCountryName?: string;
     targetCourse?: string;
     sourceFeature: string;
   };
-  openAdmissionInquiry: (targetUniversity: string, sourceFeature?: string, targetCourse?: string) => void;
+  openAdmissionInquiry: (
+    targetUniversity: string,
+    sourceFeature?: string,
+    targetCourse?: string,
+    meta?: { universityId?: string; countryCode?: string; countryName?: string }
+  ) => void;
   openFreeAdviceModal: (sourceFeature?: string) => void;
   closeAdmissionInquiry: () => void;
   executeCareerAdviceWithProfile: (user: UserAccount, sourceLabel?: string) => Promise<{
@@ -417,7 +439,6 @@ function broadcastCmsLiveUpdate(type: string, payload?: any): void {
 
 function applyFeaturedOverridesToList(list: University[]): University[] {
   const overrides = readFeaturedOverridesMap();
-  const hasActiveOverrides = Object.keys(overrides).length > 0;
   const safeList = (Array.isArray(list) ? list : []).filter(
     (u): u is University => Boolean(u && typeof u === 'object')
   );
@@ -426,15 +447,7 @@ function applyFeaturedOverridesToList(list: University[]): University[] {
     const canonKey = `canon:${getCanonicalUniversityInstitutionKey(u.name || '', u.shortName)}`;
     const ov = overrides?.[u.id] || overrides?.[normNameKey] || overrides?.[canonKey];
     const resolvedStatus = normalizePublishStatus(ov?.publishStatus ?? u.publishStatus);
-    const resolvedFeatured =
-      ov !== undefined
-        ? Boolean(ov.isFeatured)
-        : hasActiveOverrides
-        ? Boolean((u as any).is_featured === true)
-        : Boolean(
-            (u as any).is_featured === true ||
-              (u.isFeatured === true && Boolean(u.updatedBy || u.featuredAt))
-          );
+    const resolvedFeatured = resolveUniversityFeaturedFlag(u as any, ov);
     return {
       ...u,
       isFeatured: resolvedFeatured,
@@ -508,7 +521,7 @@ const pathToTab = (pathname: string): NavigationTab => {
   ) {
     return 'dashboard';
   }
-  if (path === '/admin') return 'admin';
+  if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
   return 'not-found';
 };
 
@@ -551,7 +564,7 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (memoryMergedCatalog && memoryMergedCatalog.length > 0) {
       return sortUniversitiesByNirfRanking(
-        applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(memoryMergedCatalog, INITIAL_UNIVERSITIES, delIds))
+        applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(memoryMergedCatalog, COMBINED_SEED_UNIVERSITIES, delIds))
       );
     }
     if (typeof sessionStorage !== 'undefined') {
@@ -561,7 +574,7 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const parsedSession: University[] = JSON.parse(sessionCached);
           if (Array.isArray(parsedSession) && parsedSession.length > 0) {
             const reconciled = sortUniversitiesByNirfRanking(
-              applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(parsedSession, INITIAL_UNIVERSITIES, delIds))
+              applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(parsedSession, COMBINED_SEED_UNIVERSITIES, delIds))
             );
             memoryMergedCatalog = reconciled;
             return reconciled;
@@ -573,17 +586,17 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.UNIVERSITIES) : null;
-    if (!saved) return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(INITIAL_UNIVERSITIES));
+    if (!saved) return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(COMBINED_SEED_UNIVERSITIES));
     try {
       const parsed: University[] = JSON.parse(saved);
       if (!Array.isArray(parsed)) {
-        return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(INITIAL_UNIVERSITIES));
+        return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(COMBINED_SEED_UNIVERSITIES));
       }
       return sortUniversitiesByNirfRanking(
-        applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(parsed, INITIAL_UNIVERSITIES, delIds))
+        applyFeaturedOverridesToList(reconcileInitialCatalogWithDeletions(parsed, COMBINED_SEED_UNIVERSITIES, delIds))
       );
     } catch {
-      return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(INITIAL_UNIVERSITIES));
+      return sortUniversitiesByNirfRanking(applyFeaturedOverridesToList(COMBINED_SEED_UNIVERSITIES));
     }
   });
 
@@ -655,6 +668,10 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Live Stories — strictly backed by GET /api/stories as the single source of truth
   const [stories, setStories] = useState<StoryItem[]>([]);
   const [storiesLoaded, setStoriesLoaded] = useState<boolean>(false);
+
+  // Live Student Stories & Reviews — strictly backed by GET /api/student-stories
+  const [studentStories, setStudentStories] = useState<StudentStoryItem[]>([]);
+  const [studentStoriesLoaded, setStudentStoriesLoaded] = useState<boolean>(false);
 
   // Courses persisted directly in live backend DB (/api/courses)
   const [courses, setCourses] = useState<StandaloneCourseRecord[]>([]);
@@ -849,6 +866,9 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     isOpen: boolean;
     mode: 'admission' | 'free_advice';
     targetUniversity: string;
+    targetUniversityId?: string;
+    targetCountryCode?: string;
+    targetCountryName?: string;
     targetCourse?: string;
     sourceFeature: string;
   }>({
@@ -859,11 +879,19 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     sourceFeature: 'Explore Universities'
   });
 
-  const openAdmissionInquiry = (targetUniversity: string, sourceFeature = 'Explore Universities', targetCourse = '') => {
+  const openAdmissionInquiry = (
+    targetUniversity: string,
+    sourceFeature = 'Explore Universities',
+    targetCourse = '',
+    meta?: { universityId?: string; countryCode?: string; countryName?: string }
+  ) => {
     setAdmissionInquiryState({
       isOpen: true,
       mode: 'admission',
       targetUniversity,
+      targetUniversityId: meta?.universityId,
+      targetCountryCode: meta?.countryCode,
+      targetCountryName: meta?.countryName,
       sourceFeature,
       targetCourse
     });
@@ -940,10 +968,13 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      const visitorSid = leadData.sessionId || getVisitorSessionId();
+      const visitorSid = leadData.sessionId || getBehaviorSessionId() || getVisitorSessionId();
       const response = await fetch('/api/leads', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-analytics-session-id': visitorSid
+        },
         body: JSON.stringify({
           ...leadData,
           sessionId: visitorSid || undefined
@@ -972,6 +1003,12 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (data.lead) {
         setStudentLeads((prev) => upsertDeduplicatedStudentLead(prev, data.lead));
       }
+      void stitchBehaviorIdentity({
+        leadId: data.leadId || data.lead?.id || null,
+        name: leadData.studentName || data.lead?.name || null,
+        email: cleanEmail || data.lead?.email || null,
+        phone: leadData.phone || data.lead?.phone || null
+      });
 
       return {
         success: true,
@@ -1032,7 +1069,7 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const resolvedLeadId =
       apiLeadRes.leadId ||
       supabaseLeadRes.data?.id ||
-      `LEAD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      `LEAD-2027-${Math.floor(1000 + Math.random() * 9000)}`;
 
     // 3. Refresh Admin Panel leads silently in background
     fetchAdminLeads().catch(() => {});
@@ -1133,13 +1170,35 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [adminActorName, ensureOwnerSession]);
 
-  // Live Database Catalog Sync (single source of truth, cache: 'no-store')
-  const refreshCatalogFromBackend = useCallback(async () => {
+  // Live Database Catalog Sync (single-flight deduplicated, soft TTL throttled, 429 backoff)
+  const catalogSyncInflightRef = useRef<Promise<void> | null>(null);
+  const catalogSyncLastAtRef = useRef<number>(0);
+  const catalogSyncBackoffUntilRef = useRef<number>(0);
+  const storiesSyncInflightRef = useRef<Promise<StoryItem[]> | null>(null);
+  const storiesSyncLastAtRef = useRef<number>(0);
+  const storiesSyncBackoffUntilRef = useRef<number>(0);
+
+  const refreshCatalogFromBackend = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (now < catalogSyncBackoffUntilRef.current) return;
+    if (!force && shouldSkipThrottledFetch(catalogSyncLastAtRef.current, now, 20_000)) {
+      return;
+    }
+    if (catalogSyncInflightRef.current) {
+      return catalogSyncInflightRef.current;
+    }
+
+    const task = (async () => {
     try {
-      const res = await fetch('/api/cms/state', { cache: 'no-store' });
+      const res = await fetch(apiUrl('/api/cms/state'), { cache: 'no-store' });
+      if (res.status === 429) {
+        catalogSyncBackoffUntilRef.current = Date.now() + 45_000;
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (!data) return;
+      catalogSyncLastAtRef.current = Date.now();
 
       // Live Mentors from DB (strict zero-default: always trust backend array, strip any legacy IDs)
       if (Array.isArray(data.mentors)) {
@@ -1217,13 +1276,13 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
               Boolean(su.isFeatured) ||
               Boolean(su.updatedBy) ||
               normalizePublishStatus(su.publishStatus) !== 'published' ||
-              su.dataSource !== 'Supabase Live Directory (2026)'
+              su.dataSource !== 'Supabase Live Directory (2027)'
           );
           let reconciled = sortUniversitiesByNirfRanking(
             applyFeaturedOverridesToList(
               reconcileInitialCatalogWithDeletions(
                 [...extraServerUnis, ...mergedPrev],
-                INITIAL_UNIVERSITIES,
+                COMBINED_SEED_UNIVERSITIES,
                 serverDeletedUniIds
               )
             )
@@ -1248,8 +1307,8 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const [rulesRes, aiConfigRes] = await Promise.allSettled([
-        fetch('/api/unimatch/rules', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/ai/config', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+        fetch(apiUrl('/api/unimatch/rules'), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+        fetch(apiUrl('/api/ai/config'), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
       ]);
 
       const liveRules =
@@ -1273,14 +1332,16 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     } catch {
       // keep existing state on transient network failure
+    } finally {
+      catalogSyncInflightRef.current = null;
     }
+    })();
+
+    catalogSyncInflightRef.current = task;
+    return task;
   }, []);
 
-  // Sync CMS State from Backend on mount and whenever switching key views
-  useEffect(() => {
-    void refreshCatalogFromBackend();
-  }, [refreshCatalogFromBackend]);
-
+  // Sync CMS State from Backend ONCE on mount and softly refresh when switching key views (throttled via 20s TTL)
   useEffect(() => {
     if (
       activeTab === 'home' ||
@@ -1290,50 +1351,125 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       activeTab === 'connect' ||
       activeTab === 'admin'
     ) {
-      void refreshCatalogFromBackend();
+      void refreshCatalogFromBackend(false);
+    } else if (catalogSyncLastAtRef.current === 0) {
+      void refreshCatalogFromBackend(false);
     }
   }, [activeTab, refreshCatalogFromBackend]);
 
-  // Fetch live stories directly from backend /api/stories (single source of truth, no stale cache)
-  const refreshStories = useCallback(async (): Promise<StoryItem[]> => {
-    try {
-      const res = await fetch('/api/stories', { cache: 'no-store' });
-      if (!res.ok) {
+  // Fetch live stories directly from backend /api/stories (single-flight deduplicated + throttled + transient retry)
+  const refreshStories = useCallback(async (force = false): Promise<StoryItem[]> => {
+    const now = Date.now();
+    if (now < storiesSyncBackoffUntilRef.current) return [];
+    if (!force && shouldSkipThrottledFetch(storiesSyncLastAtRef.current, now, 25_000)) {
+      return [];
+    }
+    if (storiesSyncInflightRef.current) {
+      return storiesSyncInflightRef.current;
+    }
+
+    const task = (async () => {
+      const attemptFetch = async (): Promise<Response> =>
+        fetch(apiUrl('/api/stories'), { cache: 'no-store' });
+      try {
+        let res = await attemptFetch();
+        if (res.status === 429) {
+          storiesSyncBackoffUntilRef.current = Date.now() + 45_000;
+          setStoriesLoaded(true);
+          return [];
+        }
+        if (!res.ok) {
+          // One quick retry on transient 5xx before keeping existing stories intact
+          if (res.status >= 500) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            res = await attemptFetch();
+          }
+          if (!res.ok) {
+            setStoriesLoaded(true);
+            return [];
+          }
+        }
+        const data = await res.json();
+        storiesSyncLastAtRef.current = Date.now();
+        const liveList = Array.isArray(data?.stories)
+          ? data.stories
+              .filter((item: any) => item && typeof item === 'object')
+              .map((item: any) => normalizeStoryItem(item))
+          : [];
+        if (liveList.length > 0 || !Array.isArray(data?.stories)) {
+          setStories(liveList);
+        } else if (data.stories.length === 0) {
+          setStories([]);
+        }
+        setStoriesLoaded(true);
+        return liveList;
+      } catch {
+        // Keep previously loaded stories intact on transient network failure
         setStoriesLoaded(true);
         return [];
+      } finally {
+        storiesSyncInflightRef.current = null;
       }
-      const data = await res.json();
-      const liveList = Array.isArray(data?.stories)
-        ? data.stories.map((item: any) => normalizeStoryItem(item))
-        : [];
-      setStories(liveList);
-      setStoriesLoaded(true);
-      return liveList;
+    })();
+
+    storiesSyncInflightRef.current = task;
+    return task;
+  }, []);
+
+  const refreshStudentStories = useCallback(async (_force = false): Promise<StudentStoryItem[]> => {
+    try {
+      const res = await fetch(apiUrl('/api/student-stories'), { cache: 'no-store' });
+      if (!res.ok) {
+        setStudentStoriesLoaded(true);
+        return [];
+      }
+      const data = await res.json().catch(() => null);
+      const list: StudentStoryItem[] = Array.isArray(data?.studentStories) ? data.studentStories : [];
+      setStudentStories(list);
+      setStudentStoriesLoaded(true);
+      return list;
     } catch {
-      setStoriesLoaded(true);
+      setStudentStoriesLoaded(true);
       return [];
     }
   }, []);
 
   useEffect(() => {
-    void refreshStories();
+    void refreshStories(false);
+    void refreshStudentStories(false);
+    const handleStudentStoriesUpdated = (event: Event) => {
+      const custom = event as CustomEvent<{ studentStories?: StudentStoryItem[] }>;
+      if (Array.isArray(custom.detail?.studentStories)) {
+        setStudentStories(
+          custom.detail.studentStories.filter((s) => s && s.isPublished !== false)
+        );
+        setStudentStoriesLoaded(true);
+      } else {
+        void refreshStudentStories(true);
+      }
+    };
+    window.addEventListener('unikhoj:student-stories-updated', handleStudentStoriesUpdated);
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        void refreshStories();
+        void refreshStories(false);
+        void refreshStudentStories(false);
       }
     };
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     return () => {
+      window.removeEventListener('unikhoj:student-stories-updated', handleStudentStoriesUpdated);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, [refreshStories]);
+  }, [refreshStories, refreshStudentStories]);
 
-  // Lazy-load all 780+ live universities from Supabase ONLY when a directory/comparison/matching/admin view is opened (never on homepage startup)
+  // Sync all live universities from backend/Supabase on Home as well as directory/comparison/matching/admin views
+  // so Featured University Discovery and Discover always pull from the exact same live source of truth.
   const hasFetchedSupabaseRef = useRef(false);
   useEffect(() => {
     const needsFullCatalog =
+      activeTab === 'home' ||
       activeTab === 'universities' ||
       activeTab === 'compare' ||
       activeTab === 'unimatch' ||
@@ -1342,19 +1478,23 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     hasFetchedSupabaseRef.current = true;
 
     let isMounted = true;
-    runWithDelayedLoader(
-      () => catalogService.fetchLiveSupabaseUniversities(INITIAL_UNIVERSITIES, deletedUniversityIds),
-      (visible) => {
-        if (isMounted) setIsTabTransitioning(visible);
-      },
-      HEAVY_TASK_LOADER_THRESHOLD_MS
-    )
+    const isSilentHomeSync = activeTab === 'home';
+    const fetchPromise = isSilentHomeSync
+      ? catalogService.fetchLiveSupabaseUniversities(COMBINED_SEED_UNIVERSITIES, deletedUniversityIds)
+      : runWithDelayedLoader(
+          () => catalogService.fetchLiveSupabaseUniversities(COMBINED_SEED_UNIVERSITIES, deletedUniversityIds),
+          (visible) => {
+            if (isMounted) setIsTabTransitioning(visible);
+          },
+          HEAVY_TASK_LOADER_THRESHOLD_MS
+        );
+    fetchPromise
       .then((hydratedCatalog) => {
         if (!isMounted || !Array.isArray(hydratedCatalog) || hydratedCatalog.length === 0) return;
         setAllUniversities((prev) => {
           const customFeatured = prev.filter(
             (u) =>
-              (u.dataSource !== 'Supabase Live Directory (2026)' ||
+              (u.dataSource !== 'Supabase Live Directory (2027)' ||
                 Boolean(u.isFeatured) ||
                 Boolean(u.updatedBy) ||
                 normalizePublishStatus(u.publishStatus) !== 'published') &&
@@ -1362,7 +1502,7 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
           const baseFeatured = reconcileInitialCatalogWithDeletions(
             customFeatured,
-            INITIAL_UNIVERSITIES,
+            COMBINED_SEED_UNIVERSITIES,
             deletedUniversityIds
           );
           const seenIds = new Set(baseFeatured.map((u) => u.id));
@@ -1828,16 +1968,14 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [ensureOwnerSession, adminActorName]);
 
-  // Direct Owner session bootstrap & leads hydration when opening /admin
+  // Hydrate admin leads only after an authenticated Owner session exists
   useEffect(() => {
-    if (activeTab === 'admin') {
-      void ensureOwnerSession().then(() => {
-        void fetchAdminLeads();
-      });
+    if (activeTab === 'admin' && adminToken) {
+      void fetchAdminLeads();
     }
-  }, [activeTab, ensureOwnerSession]);
+  }, [activeTab, adminToken]);
 
-  // Owner Login (kept for compatibility; direct /admin access auto-bootstraps Owner session)
+  // Owner Login (memory-only token + HttpOnly server cookie)
   const adminLogin = async (
     email: string,
     pass: string,
@@ -1850,11 +1988,11 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
         credentials: 'include',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: pass, role: 'owner', name: actorName })
+        body: JSON.stringify({ username: email, email, password: pass, role: 'owner', name: actorName })
       });
       const data = await res.json();
       if (res.ok && data.token) {
-        const resolvedName: string = data.user?.name || actorName || 'UniKhoj Owner';
+        const resolvedName: string = data.user?.name || actorName || email || 'UniKhoj Admin';
         adminTokenRef.current = data.token;
         setAdminToken(data.token);
         setAdminRoleState('owner');
@@ -1862,18 +2000,21 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await Promise.allSettled([fetchAdminLeads(), fetchAdminStudents()]);
         return { success: true };
       }
-      return { success: false, error: data.error || 'Authentication failed.' };
+      return { success: false, error: data.error || 'Invalid Admin ID or Password' };
     } catch {
       return { success: false, error: 'Could not connect to authentication server.' };
     }
   };
 
   const adminLogout = () => {
-    recordAdminAudit('Owner Exited Console', `${adminActorName} returned to public site.`);
+    recordAdminAudit('Admin Logged Out', `${adminActorName} signed out of the Admin Panel.`);
     void fetch('/api/admin/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     adminTokenRef.current = null;
     setAdminToken(null);
-    setActiveTab('home');
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin/')) {
+      window.history.replaceState({}, '', '/admin');
+    }
+    setActiveTab('admin');
   };
 
   // Update lead status
@@ -2134,7 +2275,7 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const compactList = allUniversities.filter(
         (u) =>
-          u.dataSource !== 'Supabase Live Directory (2026)' ||
+          u.dataSource !== 'Supabase Live Directory (2027)' ||
           Boolean(u.isFeatured) ||
           Boolean(u.updatedBy) ||
           normalizePublishStatus(u.publishStatus) !== 'published'
@@ -2339,8 +2480,11 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const isOnAdminRoute =
     activeTab === 'admin' ||
     currentPath === '/admin' ||
+    currentPath.startsWith('/admin/') ||
     (typeof window !== 'undefined' &&
-      (window.location.pathname === '/admin' || window.location.hostname.startsWith('admin.')));
+      (window.location.pathname === '/admin' ||
+        window.location.pathname.startsWith('/admin/') ||
+        window.location.hostname.startsWith('admin.')));
   const isAdmin = Boolean(isOnAdminRoute);
   const toggleAdminMode = (_stayOnPage = false) => {
     if (isOnAdminRoute) {
@@ -3618,6 +3762,9 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addStory,
       updateStory,
       deleteStory,
+      studentStories,
+      studentStoriesLoaded,
+      refreshStudentStories,
       deleteInquiry,
       addQuestion,
       addAnswer,
@@ -3682,6 +3829,9 @@ export const UniKhojProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addStory,
       updateStory,
       deleteStory,
+      studentStories,
+      studentStoriesLoaded,
+      refreshStudentStories,
       allInquiries,
       userApplications,
       admissionInquiryState,

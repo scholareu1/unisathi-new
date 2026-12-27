@@ -18,7 +18,7 @@ export const DailyMorningSyncBanner: React.FC = () => {
       setLastSyncTime(timeStr);
       localStorage.setItem('unikhoj_admin_daily_sync', timeStr);
       setIsSyncing(false);
-      setSyncMessage('Sync completed! All 2026 deadlines, university fee structures, and SAARC seat quotas are up to date.');
+      setSyncMessage('Sync completed! All 2027 deadlines, university fee structures, and SAARC seat quotas are up to date.');
       setTimeout(() => setSyncMessage(null), 4000);
     }, 1200);
   };

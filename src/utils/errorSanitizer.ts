@@ -206,10 +206,18 @@ export function classifyAuthError(
     };
   }
 
-  if (lower.includes('error sending confirmation email') || lower.includes('error sending')) {
+  if (
+    lower.includes('error sending confirmation email') ||
+    lower.includes('error sending recovery email') ||
+    lower.includes('error sending magic link') ||
+    lower.includes('error sending') ||
+    lower.includes('sender identity') ||
+    lower.includes('smtp')
+  ) {
     return {
       code: 'email_send_failed',
-      message: 'Unable to send the verification email right now. Please try again shortly.'
+      message:
+        'Unable to send the verification email right now. Please check your spam folder or try again shortly.'
     };
   }
 

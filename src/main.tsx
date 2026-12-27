@@ -2,6 +2,11 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import {
+  CHUNK_RELOAD_STORAGE_KEY,
+  isChunkOrRateLimitError,
+  shouldAttemptSingleShotReload
+} from './utils/resilience.ts';
 
 /**
  * Synchronous pre-boot storage sanitizer:
@@ -143,9 +148,15 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
           className="min-h-screen flex items-center justify-center bg-[#EEF2F7] px-4 py-8"
         >
           <div className="glass-card max-w-md w-full rounded-2xl p-6 text-center space-y-4 border border-white/80 shadow-xl">
-            <h1 className="text-lg font-extrabold text-[#0B2545]">UniKhoj Session Recovery</h1>
+            <h1 className="text-lg font-extrabold text-[#0B2545]">
+              {isChunkOrRateLimitError(this.state.errorMessage)
+                ? 'Connection Busy — Quick Retry Needed'
+                : 'UniKhoj Session Recovery'}
+            </h1>
             <p className="text-xs text-slate-600 leading-relaxed">
-              An unexpected runtime issue was detected. You can reset local storage and reload cleanly below:
+              {isChunkOrRateLimitError(this.state.errorMessage)
+                ? 'A temporary rate limit or stale app file interrupted loading. Retry cleanly below without losing your saved account.'
+                : 'An unexpected runtime issue was detected. You can reload or reset local storage below:'}
             </p>
             {this.state.errorMessage && (
               <div
@@ -155,20 +166,45 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
                 {this.state.errorMessage}
               </div>
             )}
-            <button
-              type="button"
-              data-testid="error-boundary-reset-btn"
-              onClick={this.handleResetAndReload}
-              className="w-full px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0B2545] to-[#0D9488] hover:opacity-95 text-white text-xs font-extrabold shadow-md cursor-pointer transition-all"
-            >
-              Reset App &amp; Reload
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                data-testid="error-boundary-reload-btn"
+                onClick={() => window.location.reload()}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0B2545] to-[#0D9488] hover:opacity-95 text-white text-xs font-extrabold shadow-md cursor-pointer transition-all"
+              >
+                Reload Page
+              </button>
+              <button
+                type="button"
+                data-testid="error-boundary-reset-btn"
+                onClick={this.handleResetAndReload}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 cursor-pointer transition-all"
+              >
+                Reset Session
+              </button>
+            </div>
           </div>
         </div>
       );
     }
     return this.props.children;
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    try {
+      const lastReload = window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY);
+      if (shouldAttemptSingleShotReload(lastReload)) {
+        window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      // ignore storage errors
+    }
+  });
 }
 
 createRoot(document.getElementById('root')!).render(

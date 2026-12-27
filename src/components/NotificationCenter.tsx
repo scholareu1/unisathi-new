@@ -1,150 +1,201 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Bell, 
-  X, 
-  CheckCheck, 
-  Award, 
-  GraduationCap, 
-  Clock, 
-  FileCheck2, 
-  MessageSquare, 
-  ArrowRight,
-  Sparkles
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Bell,
+  X,
+  CheckCheck,
+  Award,
+  GraduationCap,
+  Clock,
+  ExternalLink,
+  ArrowRight
 } from 'lucide-react';
 import { useUniKhoj, NavigationTab } from '../context/UniKhojContext.tsx';
+import { useLivePlatformNotifications } from '../hooks/useLivePlatformContent.ts';
+import { formatRelativeTime, sanitizeAdminRedirectUrl } from '../utils/adminV2.ts';
 
 export interface AppNotification {
   id: string;
   title: string;
-  category: 'announcement' | 'scholarship' | 'application' | 'deadline' | 'community';
+  category: 'announcement' | 'scholarship' | 'deadline';
   message: string;
   timestamp: string;
   isRead: boolean;
-  actionTab?: NavigationTab;
+  actionUrl?: string | null;
 }
 
-export const NotificationCenter: React.FC = () => {
-  const { setActiveTab } = useUniKhoj();
-  const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([
-    {
-      id: 'notif-1',
-      title: 'SAARC 2026 Admissions Open',
-      category: 'announcement',
-      message: 'NAAC A++ Indian universities have opened dedicated SAARC seats for Nepali students.',
-      timestamp: 'Just now',
-      isRead: false,
-      actionTab: 'universities'
-    },
-    {
-      id: 'notif-2',
-      title: 'COMPEX 2026 Circular Released',
-      category: 'scholarship',
-      message: 'Embassy of India Kathmandu updated the COMPEX engineering & medical quota circular.',
-      timestamp: '2 hours ago',
-      isRead: false,
-      actionTab: 'scholarships'
-    },
-    {
-      id: 'notif-3',
-      title: 'Chandigarh University Deadline',
-      category: 'deadline',
-      message: 'Early application scholarship deadline for Nepali applicants is June 25, 2026.',
-      timestamp: '1 day ago',
-      isRead: false,
-      actionTab: 'universities'
-    },
-    {
-      id: 'notif-4',
-      title: 'Ambassador Reply Received',
-      category: 'community',
-      message: 'Senior Ambassador Bipin (VIT CSE, from Pokhara) answered your hostel food inquiry.',
-      timestamp: '2 days ago',
-      isRead: true,
-      actionTab: 'connect'
+interface NotificationCenterProps {
+  isOpen?: boolean;
+  onToggle?: () => void;
+  onClose?: () => void;
+}
+
+const READ_STORAGE_KEY = 'unikhoj_read_notif_ids';
+
+const KNOWN_TABS = new Set<NavigationTab>([
+  'home',
+  'universities',
+  'scholarships',
+  'compare',
+  'unimatch',
+  'connect',
+  'admission',
+  'dashboard',
+  'about'
+]);
+
+function loadReadIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(READ_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReadIds(ids: Set<string>) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(Array.from(ids).slice(-100)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function isExternalUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({
+  isOpen: controlledIsOpen,
+  onToggle,
+  onClose
+}) => {
+  const { setActiveTab, currentUser } = useUniKhoj();
+  const { notifications: livePlatformNotifs } = useLivePlatformNotifications(Boolean(currentUser));
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
+  const [readIds, setReadIds] = useState<Set<string>>(() => loadReadIds());
+
+  const isControlled = typeof controlledIsOpen === 'boolean';
+  const isOpen = isControlled ? controlledIsOpen : internalIsOpen;
+
+  const handleToggle = () => {
+    if (onToggle) {
+      onToggle();
+    } else if (!isControlled) {
+      setInternalIsOpen((prev) => !prev);
     }
-  ]);
+  };
 
-  // Fetch notifications from server
-  useEffect(() => {
-    fetch('/api/notifications')
-      .then(res => res.json())
-      .then(data => {
-        if (data.notifications) {
-          setNotifications(data.notifications);
-        }
-      })
-      .catch(() => {
-        // fallback to initial state
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+    } else if (!isControlled) {
+      setInternalIsOpen(false);
+    }
+  };
+
+  // Strict Zero-Default Rule: display ONLY admin-managed active live notifications
+  const activeNotifications = useMemo<AppNotification[]>(() => {
+    return livePlatformNotifs
+      .filter((ln) => ln && ln.is_active && ln.message && ln.message.trim().length > 0)
+      .map((ln) => {
+        const cleanUrl = ln.action_url ? sanitizeAdminRedirectUrl(ln.action_url) : '';
+        return {
+          id: ln.id,
+          title: ln.title || '',
+          category:
+            ln.priority === 'urgent'
+              ? 'deadline'
+              : ln.priority === 'important'
+              ? 'scholarship'
+              : 'announcement',
+          message: ln.message,
+          timestamp: ln.starts_at ? formatRelativeTime(ln.starts_at) : 'Live',
+          isRead: readIds.has(ln.id),
+          actionUrl: cleanUrl || null
+        };
       });
-  }, []);
+  }, [livePlatformNotifs, readIds]);
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
+  // If the last active notification disappears while popover is open, close cleanly
+  useEffect(() => {
+    if (activeNotifications.length === 0 && isOpen) {
+      handleClose();
+    }
+  }, [activeNotifications.length, isOpen]);
 
-  const handleMarkAsRead = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
-    fetch('/api/notifications/mark-read', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id })
-    }).catch(() => {});
+  // Strict Zero-Default UI: render nothing when there are zero active notifications
+  if (activeNotifications.length === 0) {
+    return null;
+  }
+
+  const unreadCount = activeNotifications.filter((n) => !n.isRead).length;
+
+  const markIdRead = (id: string) => {
+    setReadIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveReadIds(next);
+      return next;
+    });
   };
 
   const handleMarkAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-    fetch('/api/notifications/mark-read', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markAll: true })
-    }).catch(() => {});
+    setReadIds((prev) => {
+      const next = new Set(prev);
+      activeNotifications.forEach((n) => next.add(n.id));
+      saveReadIds(next);
+      return next;
+    });
   };
 
-  const handleNotificationClick = (n: AppNotification) => {
-    handleMarkAsRead(n.id);
-    if (n.actionTab) {
-      setActiveTab(n.actionTab);
+  const handleInternalNavigate = (url: string, id: string) => {
+    markIdRead(id);
+    const trimmed = url.replace(/^\/+/, '').split('?')[0].split('#')[0] as NavigationTab;
+    if (KNOWN_TABS.has(trimmed)) {
+      setActiveTab(trimmed);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    setIsOpen(false);
+    handleClose();
   };
 
   const getCategoryStyle = (category: AppNotification['category']) => {
     switch (category) {
-      case 'announcement':
-        return {
-          icon: <GraduationCap className="w-4 h-4 text-blue-600" />,
-          badgeBg: 'bg-blue-50 border-blue-100 text-blue-600'
-        };
       case 'scholarship':
         return {
           icon: <Award className="w-4 h-4 text-emerald-600" />,
           badgeBg: 'bg-emerald-50 border-emerald-100 text-emerald-600'
-        };
-      case 'application':
-        return {
-          icon: <FileCheck2 className="w-4 h-4 text-orange-600" />,
-          badgeBg: 'bg-orange-50 border-orange-100 text-orange-600'
         };
       case 'deadline':
         return {
           icon: <Clock className="w-4 h-4 text-rose-600" />,
           badgeBg: 'bg-rose-50 border-rose-100 text-rose-600'
         };
-      case 'community':
+      default:
         return {
-          icon: <MessageSquare className="w-4 h-4 text-purple-600" />,
-          badgeBg: 'bg-purple-50 border-purple-100 text-purple-600'
+          icon: <GraduationCap className="w-4 h-4 text-blue-600" />,
+          badgeBg: 'bg-blue-50 border-blue-100 text-blue-600'
         };
     }
   };
 
   return (
     <div className="relative">
-      {/* Sleek Minimalist Notification Bell with Subtle Animated Pulse Dot */}
       <button
         type="button"
         data-testid="notification-bell-btn"
-        onClick={() => setIsOpen(!isOpen)}
+        data-nav-menu-interactive="true"
+        onClick={handleToggle}
+        aria-expanded={isOpen}
+        aria-controls="unikhoj-notifications-popover"
         className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer border ${
           isOpen
             ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
@@ -165,19 +216,19 @@ export const NotificationCenter: React.FC = () => {
         )}
       </button>
 
-      {/* Sleek Animated Glassmorphic Notification Popover */}
       {isOpen && (
         <>
-          <div 
-            className="fixed inset-0 top-14 sm:top-16 z-40 glass-menu-backdrop animate-fadeIn" 
-            onClick={() => setIsOpen(false)}
+          <div
+            className="fixed inset-0 top-14 sm:top-16 z-40 glass-menu-backdrop animate-fadeIn touch-none overscroll-none"
+            onClick={handleClose}
           />
           <div
+            id="unikhoj-notifications-popover"
             data-testid="notification-popover-card"
-            className="absolute right-0 mt-2.5 w-[320px] sm:w-[360px] z-50 glass-menu-panel rounded-2xl p-3 animate-in fade-in slide-in-from-top-2 duration-250 ease-out text-slate-800"
+            data-nav-menu-interactive="true"
+            className="fixed left-3 right-3 top-[calc(3.5rem+8px)] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[360px] z-50 glass-menu-panel rounded-2xl p-2.5 sm:p-3 animate-in fade-in slide-in-from-top-2 duration-250 ease-out text-slate-800 overscroll-contain"
           >
-            {/* Minimalist Header */}
-            <div className="px-1.5 pb-2.5 mb-1.5 border-b border-slate-100 flex items-center justify-between">
+            <div className="px-1.5 pb-2 mb-1 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight">
@@ -204,7 +255,7 @@ export const NotificationCenter: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={handleClose}
                   className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                   aria-label="Close notifications"
                 >
@@ -213,52 +264,110 @@ export const NotificationCenter: React.FC = () => {
               </div>
             </div>
 
-            {/* Clean Staggered Notification Items */}
-            <div className="max-h-80 overflow-y-auto space-y-1 pr-0.5">
-              {notifications.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 font-medium">
-                  All caught up! No new notifications.
-                </div>
-              ) : (
-                notifications.map((n, index) => {
-                  const style = getCategoryStyle(n.category);
-                  return (
+            <div className="max-h-[min(440px,calc(100dvh-9rem))] overflow-y-auto overscroll-contain space-y-1">
+              {activeNotifications.map((n, index) => {
+                const style = getCategoryStyle(n.category);
+                const hasLink = Boolean(n.actionUrl);
+                const external = hasLink && isExternalUrl(n.actionUrl!);
+
+                const innerContent = (
+                  <>
                     <div
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${style.badgeBg}`}
+                    >
+                      {style.icon}
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        {n.title ? (
+                          <span
+                            className={`text-xs truncate ${
+                              !n.isRead ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-700'
+                            }`}
+                          >
+                            {n.title}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            Update
+                          </span>
+                        )}
+                        <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                          {n.timestamp}
+                          {external ? (
+                            <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
+                          ) : hasLink ? (
+                            <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
+                          ) : null}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-snug break-words">
+                        {n.message}
+                      </p>
+                    </div>
+
+                    {!n.isRead && (
+                      <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0 mt-1.5" />
+                    )}
+                  </>
+                );
+
+                // External link -> reliable <a target="_blank" rel="noopener noreferrer">
+                if (hasLink && external) {
+                  return (
+                    <a
                       key={n.id}
+                      href={n.actionUrl!}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       data-testid={`notification-item-${n.id}`}
                       style={{ animationDelay: `${index * 45}ms` }}
-                      onClick={() => handleNotificationClick(n)}
+                      onClick={() => {
+                        markIdRead(n.id);
+                        handleClose();
+                      }}
                       className={`group transition-all duration-200 hover:bg-slate-50 rounded-xl p-2.5 cursor-pointer flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 ${
                         !n.isRead ? 'bg-slate-50/70' : ''
                       }`}
                     >
-                      {/* Soft Icon Badge */}
-                      <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-105 ${style.badgeBg}`}>
-                        {style.icon}
-                      </div>
-
-                      {/* Concise Title, Timestamp Pill & Summary */}
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className={`text-xs truncate ${!n.isRead ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-700'}`}>
-                            {n.title}
-                          </span>
-                          <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                            {n.timestamp}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
-                          {n.message}
-                        </p>
-                      </div>
-
-                      {!n.isRead && (
-                        <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0 mt-1.5" />
-                      )}
-                    </div>
+                      {innerContent}
+                    </a>
                   );
-                })
-              )}
+                }
+
+                // Internal route -> smooth SPA navigation
+                if (hasLink) {
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      data-testid={`notification-item-${n.id}`}
+                      style={{ animationDelay: `${index * 45}ms` }}
+                      onClick={() => handleInternalNavigate(n.actionUrl!, n.id)}
+                      className={`w-full text-left group transition-all duration-200 hover:bg-slate-50 rounded-xl p-2.5 cursor-pointer flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 ${
+                        !n.isRead ? 'bg-slate-50/70' : ''
+                      }`}
+                    >
+                      {innerContent}
+                    </button>
+                  );
+                }
+
+                // Empty link -> static, non-clickable text (no cursor-pointer, no href="#", no click action)
+                return (
+                  <div
+                    key={n.id}
+                    data-testid={`notification-item-${n.id}`}
+                    style={{ animationDelay: `${index * 45}ms` }}
+                    className={`rounded-xl p-2.5 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 ${
+                      !n.isRead ? 'bg-slate-50/70' : ''
+                    }`}
+                  >
+                    {innerContent}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </>

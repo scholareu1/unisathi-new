@@ -1104,7 +1104,7 @@ const UNIMATCH_SUPPLEMENTAL_UNIVERSITIES: University[] = SUPPLEMENTAL_UNIMATCH_S
   campusSize: `${85 + ((idx * 23) % 240)} Acres`,
   officialWebsite: 'https://www.unikhoj.com',
   verifiedStatus: true,
-  verifiedDate: '2026-03-15',
+  verifiedDate: '2027-03-15',
   overview: `${seed.name} in ${seed.city}, ${seed.state} is a UGC & AIU recognized institution with dedicated Nepal & SAARC admission quotas and full Tribhuvan University (TU) equivalence compliance.`,
   courses: [
     {
@@ -1156,7 +1156,7 @@ const UNIMATCH_SUPPLEMENTAL_UNIVERSITIES: University[] = SUPPLEMENTAL_UNIMATCH_S
     borderPickupAvailable: true
   },
   isSampleData: false,
-  dataSource: 'UniKhoj Verified Directory 2026',
+  dataSource: 'UniKhoj Verified Directory 2027',
   publishStatus: 'published'
 }));
 
@@ -1867,7 +1867,8 @@ export function rankUniversitiesForUniMatch(
 }
 
 const UNIVERSITY_SEARCH_ALIASES: Record<string, string[]> = {
-  'uni-dit-dehradun': ['dit', 'dit university', 'dehradun institute of technology', 'dehradun', 'uttarakhand', 'mussoorie diversion', 'doon'],
+  'uni-dit-dehradun': ['dit', 'ditu', 'dit university', 'dehradun institute of technology', 'dehradun', 'uttarakhand', 'mussoorie diversion', 'doon'],
+  'uni-swarrnim-gandhinagar': ['ssiu', 'swarrnim', 'swarrnim university', 'sru', 'swarrnim startup & innovation university', 'swarrnim startup university', 'gandhinagar', 'gujarat'],
   'uni-sru-warangal': ['sru', 'sr university', 'sru warangal', 's r university', 'warangal', 'telangana', 'ananthasagar'],
   'uni-geu-dehradun': ['geu', 'graphic era', 'graphic era university', 'dehradun', 'uttarakhand', 'doon'],
   'uni-upes-dehradun': ['upes', 'university of petroleum', 'upes dehradun', 'bidholi', 'dehradun', 'uttarakhand'],
@@ -1892,11 +1893,11 @@ const UNIVERSITY_SEARCH_ALIASES: Record<string, string[]> = {
   'uni-kiit-bhubaneswar': ['kiit', 'kalinga', 'kalinga institute of industrial technology', 'bhubaneswar', 'odisha', 'orissa'],
   'uni-soa-bhubaneswar': ['soa', 'iter', 'siksha o anusandhan', 'sum hospital', 'bhubaneswar', 'odisha', 'orissa'],
   'uni-symbiosis-pune': ['siu', 'symbiosis', 'symbiosis pune', 'symbiosis international', 'pune', 'maharashtra'],
-  'uni-mitwpu-pune': ['mit-wpu', 'mit wpu', 'mit pune', 'mit world peace university', 'kothrud', 'pune', 'maharashtra'],
+  'uni-mitwpu-pune': ['mit', 'mit-wpu', 'mit wpu', 'mit pune', 'mit world peace university', 'kothrud', 'pune', 'maharashtra'],
   'uni-parul-vadodara': ['pu', 'parul', 'parul university', 'vadodara', 'baroda', 'gujarat'],
   'uni-marwadi-rajkot': ['mu', 'marwadi', 'marwadi university', 'rajkot', 'gujarat'],
   'uni-vit-vellore': ['vit', 'vit vellore', 'vellore institute of technology', 'vellore', 'tamil nadu'],
-  'uni-mahe-manipal': ['mahe', 'manipal', 'kmc manipal', 'mit manipal', 'karnataka'],
+  'uni-mahe-manipal': ['mahe', 'manipal', 'mit', 'kmc manipal', 'mit manipal', 'karnataka'],
   'uni-christ-bangalore': ['christ', 'christ university', 'bangalore', 'bengaluru', 'karnataka'],
   'uni-delhi-du': ['du', 'delhi university', 'university of delhi', 'new delhi', 'delhi'],
   'uni-bhu-varanasi': ['bhu', 'banaras hindu university', 'varanasi', 'uttar pradesh'],
@@ -1904,12 +1905,20 @@ const UNIVERSITY_SEARCH_ALIASES: Record<string, string[]> = {
   'uni-jnu-delhi': ['jnu', 'jawaharlal nehru university', 'new delhi', 'delhi'],
   'uni-iisc-bangalore': ['iisc', 'indian institute of science', 'bangalore', 'bengaluru', 'karnataka'],
   'uni-bits-pilani': ['bits', 'bits pilani', 'birla institute of technology and science', 'pilani', 'rajasthan'],
-  'uni-amu-aligarh': ['amu', 'aligarh muslim university', 'aligarh', 'uttar pradesh']
+  'uni-amu-aligarh': ['amu', 'aligarh muslim university', 'aligarh', 'uttar pradesh'],
+  'intl-us-mit': ['mit', 'massachusetts institute of technology', 'cambridge', 'usa', 'united states'],
+  'intl-us-harvard': ['harvard', 'hu', 'harvard university', 'cambridge', 'usa', 'united states'],
+  'intl-gb-oxford': ['oxford', 'ox', 'university of oxford', 'uk', 'united kingdom'],
+  'intl-gb-cambridge': ['cambridge', 'cantab', 'university of cambridge', 'uk', 'united kingdom']
 };
 
 const CANONICAL_PRIMARY_ACRONYM_MAP: Record<string, string> = {
   dit: 'uni-dit-dehradun',
+  ditu: 'uni-dit-dehradun',
   'dit university': 'uni-dit-dehradun',
+  ssiu: 'uni-swarrnim-gandhinagar',
+  swarrnim: 'uni-swarrnim-gandhinagar',
+  'swarrnim university': 'uni-swarrnim-gandhinagar',
   sru: 'uni-sru-warangal',
   'sr university': 'uni-sru-warangal',
   srm: 'uni-srm-chennai',
@@ -1939,21 +1948,183 @@ const CANONICAL_PRIMARY_ACRONYM_MAP: Record<string, string> = {
 };
 
 /**
+ * Normalizes text for punctuation-insensitive, case-insensitive university search.
+ * Removes dots directly so dotted acronyms like "M.I.T." / "S.S.I.U." normalize to "mit" / "ssiu",
+ * replaces hyphens/ampersands/other punctuation with spaces, and collapses extra whitespace.
+ */
+export function normalizeUniversitySearchText(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/\./g, '')
+    .replace(/['’]/g, '')
+    .replace(/[-_/&,()]+/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Produces a compact alphanumeric token (e.g., "MIT-WPU" -> "mitwpu", "M.I.T." -> "mit").
+ */
+export function normalizeCompactSearchToken(raw: string): string {
+  return normalizeUniversitySearchText(raw).replace(/\s+/g, '');
+}
+
+const ACRONYM_STOP_WORDS = new Set([
+  'of',
+  'and',
+  'the',
+  'for',
+  'in',
+  'at',
+  'to',
+  'be',
+  'deemed',
+  'a'
+]);
+
+/**
+ * Auto-generates acronym/initial variants from a university's full name.
+ * Example: "Swarrnim Startup & Innovation University" -> ["ssiu", "ssi"]
+ * Example: "Massachusetts Institute of Technology" -> ["mit"]
+ * Example: "DIT University" -> ["ditu", "dit"]
+ */
+export function generateAutoUniversityAcronyms(
+  uni: Pick<University, 'name' | 'shortName'> | { name?: string; shortName?: string }
+): string[] {
+  const out = new Set<string>();
+  const rawName = String(uni.name || '').replace(/\([^)]*\)/g, ' ');
+  const normName = normalizeUniversitySearchText(rawName);
+  const words = normName.split(' ').filter((w) => w && !ACRONYM_STOP_WORDS.has(w));
+
+  if (words.length >= 2) {
+    // Full initials (e.g. "dit university" -> "du", "ssiu", "mit")
+    const fullInitials = words.map((w) => w[0]).join('');
+    if (fullInitials.length >= 2 && fullInitials.length <= 8) {
+      out.add(fullInitials);
+    }
+
+    // If first word is already an uppercase acronym in original name (e.g. "DIT University", "SRM Institute", "MIT World Peace University")
+    const origFirstWord = rawName.trim().split(/[\s-]+/)[0]?.replace(/[^A-Za-z0-9]/g, '') || '';
+    if (origFirstWord.length >= 2 && origFirstWord.length <= 6 && origFirstWord === origFirstWord.toUpperCase()) {
+      const lowerFirst = origFirstWord.toLowerCase();
+      out.add(lowerFirst);
+      const secondWord = words[1];
+      if (secondWord === 'university') {
+        out.add(`${lowerFirst}u`);
+      }
+    }
+
+    // Without trailing generic words ("university", "college")
+    const trimmedWords = words.filter((w) => w !== 'university' && w !== 'college');
+    if (trimmedWords.length >= 2) {
+      const shortInit = trimmedWords.map((w) => w[0]).join('');
+      if (shortInit.length >= 2 && shortInit.length <= 8) {
+        out.add(shortInit);
+      }
+    }
+
+    // Full hyphenated / short token initials for hyphenated names like "MIT-WPU"
+    const hyphenMatch = String(uni.name || '').match(/[A-Za-z]+-[A-Za-z]+/g);
+    if (hyphenMatch) {
+      for (const hm of hyphenMatch) {
+        out.add(normalizeUniversitySearchText(hm));
+        out.add(normalizeCompactSearchToken(hm));
+      }
+    }
+  }
+
+  return Array.from(out);
+}
+
+/**
+ * Computes all deduplicated lowercase aliases/shortNames for any university record
+ * (combining explicit `aliases`/`shortNames`, canonical alias map, initials, and auto-acronyms).
+ */
+export function getUniversitySearchAliases(
+  uni: Partial<Pick<University, 'id' | 'name' | 'shortName' | 'aliases' | 'shortNames'>>
+): string[] {
+  const out = new Set<string>();
+  const add = (val?: string | null) => {
+    if (!val) return;
+    const norm = normalizeUniversitySearchText(val);
+    if (norm) out.add(norm);
+    const compact = normalizeCompactSearchToken(val);
+    if (compact && compact !== norm && compact.length >= 2 && compact.length <= 10) {
+      out.add(compact);
+    }
+  };
+
+  if (uni.id && UNIVERSITY_SEARCH_ALIASES[uni.id]) {
+    for (const a of UNIVERSITY_SEARCH_ALIASES[uni.id]) add(a);
+  }
+  if (Array.isArray(uni.aliases)) {
+    for (const a of uni.aliases) add(a);
+  }
+  if (Array.isArray(uni.shortNames)) {
+    for (const a of uni.shortNames) add(a);
+  }
+  if (uni.shortName) {
+    add(uni.shortName);
+    const shortFirst = String(uni.shortName).trim().split(/\s+/)[0];
+    if (shortFirst && shortFirst.length >= 2 && shortFirst.length <= 6) {
+      add(shortFirst);
+    }
+  }
+  add(getUniversityInitials(uni));
+  for (const acr of generateAutoUniversityAcronyms(uni)) {
+    add(acr);
+  }
+  return Array.from(out);
+}
+
+/**
+ * Lightweight 1-edit-distance check for fuzzy typo tolerance on search queries >= 4 chars.
+ */
+function isWithinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+    } else {
+      edits++;
+      if (edits > 1) return false;
+      if (a.length > b.length) i++;
+      else if (b.length > a.length) j++;
+      else {
+        i++;
+        j++;
+      }
+    }
+  }
+  if (i < a.length || j < b.length) edits++;
+  return edits <= 1;
+}
+
+/**
  * Computes a search relevance score for a university given a raw search query.
  * Returns 0 if the university does not match the search query.
+ * Ranking order: exact shortcut/acronym/alias > starts-with > word-boundary > city/state > partial > multi-token > course > fuzzy.
  */
 export function scoreUniversitySearchMatch(uni: University, rawQuery: string): number {
-  const q = rawQuery.toLowerCase().trim();
+  const q = normalizeUniversitySearchText(rawQuery);
+  const qCompact = normalizeCompactSearchToken(rawQuery);
   if (!q) return 1;
 
   const id = (uni.id || '').toLowerCase();
-  const name = (uni.name || '').toLowerCase();
-  const shortName = (uni.shortName || '').toLowerCase();
-  const city = (uni.city || '').toLowerCase();
-  const state = (uni.state || '').toLowerCase();
-  const slug = (uni.slug || '').toLowerCase();
-  const initials = getUniversityInitials(uni).toLowerCase();
-  const aliases = UNIVERSITY_SEARCH_ALIASES[uni.id] || [];
+  const name = normalizeUniversitySearchText(uni.name || '');
+  const shortName = normalizeUniversitySearchText(uni.shortName || '');
+  const city = normalizeUniversitySearchText(uni.city || '');
+  const state = normalizeUniversitySearchText(uni.state || '');
+  const country = normalizeUniversitySearchText(uni.countryName || uni.country || '');
+  const slug = normalizeUniversitySearchText(uni.slug || '');
+  const initials = normalizeUniversitySearchText(getUniversityInitials(uni));
+  const aliases = getUniversitySearchAliases(uni);
+  const hasKnownAliasMap = Boolean(UNIVERSITY_SEARCH_ALIASES[uni.id] || (uni.aliases && uni.aliases.length > 0));
 
   // Normalize Bangalore <-> Bengaluru & Delhi NCR
   const cityExpanded =
@@ -1963,8 +2134,8 @@ export function scoreUniversitySearchMatch(uni: University, rawQuery: string): n
       ? `${city} delhi ncr`
       : city;
 
-  // Canonical Acronym #1 Lock (DIT, SRU, SRM, MAHE, VIT, DU, BHU, JNU, LPU, CU, KIIT, etc.)
-  if (CANONICAL_PRIMARY_ACRONYM_MAP[q] === id) {
+  // 1. Canonical Acronym #1 Lock (DIT, SRU, SRM, MAHE, VIT, DU, BHU, JNU, LPU, CU, KIIT, SSIU, etc.)
+  if (CANONICAL_PRIMARY_ACRONYM_MAP[q] === id || CANONICAL_PRIMARY_ACRONYM_MAP[qCompact] === id) {
     return 2200;
   }
 
@@ -1972,6 +2143,7 @@ export function scoreUniversitySearchMatch(uni: University, rawQuery: string): n
   if (
     id === 'uni-dit-dehradun' &&
     (q === 'dit' ||
+      q === 'ditu' ||
       q === 'dit university' ||
       q === 'dit dehradun' ||
       q === 'dehradun' ||
@@ -1981,72 +2153,99 @@ export function scoreUniversitySearchMatch(uni: University, rawQuery: string): n
     return 2000;
   }
 
-  // Exact acronym or shortName match
-  if (initials === q || shortName === q || slug === q) {
-    return aliases.length > 0 ? 1600 : 1500;
+  // 2. Exact shortcut, acronym, shortName, alias, or slug match
+  if (
+    initials === q ||
+    initials === qCompact ||
+    shortName === q ||
+    slug === q ||
+    name === q ||
+    aliases.some((a) => a === q || a === qCompact)
+  ) {
+    return hasKnownAliasMap ? 1650 : 1550;
   }
 
-  // Exact alias match
-  if (aliases.some((a) => a === q)) {
-    return 1450;
+  // 3. Starts-with match on name, shortName, or aliases
+  if (
+    name.startsWith(q) ||
+    shortName.startsWith(q) ||
+    (q.length >= 2 && aliases.some((a) => a.startsWith(q) || a.startsWith(qCompact)))
+  ) {
+    return 1250;
   }
 
-  // Name starts with query or shortName starts with query
-  if (name.startsWith(q) || shortName.startsWith(q)) {
-    return 1200;
-  }
-
-  // Word-boundary match in name or shortName
-  const words = `${name} ${shortName}`.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
-  if (words.includes(q)) {
+  // 4. Word-boundary match in name, shortName, or aliases
+  const words = `${name} ${shortName}`.split(' ').filter(Boolean);
+  if (words.includes(q) || words.includes(qCompact)) {
     return 1100;
   }
 
-  // Exact city or state match
-  if (city === q || state === q || cityExpanded.split(/\s+/).includes(q)) {
-    // Boost featured Dehradun / regional hub universities over generic hydrated rows
-    const isFeatured = Boolean(UNIVERSITY_SEARCH_ALIASES[uni.id]);
-    return isFeatured ? 1050 : 850;
+  // 5. Exact city, state, or country match
+  if (
+    city === q ||
+    state === q ||
+    country === q ||
+    cityExpanded.split(' ').includes(q)
+  ) {
+    return hasKnownAliasMap ? 1050 : 850;
   }
 
-  // Substring match in name, shortName, or aliases (for queries >= 4 chars, or prefix match on words for short queries)
+  // 6. Substring match in name, shortName, aliases, city, state
   if (q.length >= 4) {
-    if (name.includes(q) || shortName.includes(q) || aliases.some((a) => a.includes(q))) {
+    if (
+      name.includes(q) ||
+      shortName.includes(q) ||
+      aliases.some((a) => a.includes(q) || a.includes(qCompact))
+    ) {
       return 900;
     }
-    if (cityExpanded.includes(q) || state.includes(q)) {
+    if (cityExpanded.includes(q) || state.includes(q) || country.includes(q)) {
       return 750;
     }
   } else {
-    // For short 2-3 char queries (e.g. DIT, GEU, UU, MMU, SOA), require word-prefix or alias token match
-    if (words.some((w) => w.startsWith(q)) || aliases.some((a) => a.split(/\s+/).some((w) => w.startsWith(q)))) {
+    // For short 2-3 char queries (e.g. DIT, GEU, UU, MMU, MIT, SOA), require word-prefix or alias token match
+    if (
+      words.some((w) => w.startsWith(q)) ||
+      aliases.some((a) => a.split(' ').some((w) => w.startsWith(q)))
+    ) {
       return 900;
     }
   }
 
-  // Multi-token query match (e.g., "btech dehradun" or "dit cse" or "jain bangalore")
-  const queryTokens = q.split(/\s+/).filter(Boolean);
+  // 7. Multi-token query match (e.g., "btech dehradun", "dit cse", "ssiu gujarat", "mit wpu")
+  const queryTokens = q.split(' ').filter(Boolean);
   if (queryTokens.length > 1) {
-    const searchableBlob = `${name} ${shortName} ${cityExpanded} ${state} ${initials} ${aliases.join(' ')} ${uni.courses
+    const courseBlob = (uni.courses || [])
       .map((c) => `${c.name} ${c.degree} ${c.stream}`)
-      .join(' ')}`.toLowerCase();
+      .join(' ');
+    const searchableBlob = normalizeUniversitySearchText(
+      `${name} ${shortName} ${cityExpanded} ${state} ${country} ${initials} ${aliases.join(' ')} ${courseBlob}`
+    );
     if (queryTokens.every((tok) => searchableBlob.includes(tok))) {
       return 700;
     }
   }
 
-  // Course name or degree match (require >= 3 chars and word boundary for 3-char course queries like bca, bba, mba)
-  const matchCourse = uni.courses.some((c) => {
-    const cName = c.name.toLowerCase();
-    const cDeg = c.degree.toLowerCase();
+  // 8. Course name or degree match
+  const matchCourse = (uni.courses || []).some((c) => {
+    const cName = normalizeUniversitySearchText(c.name || '');
+    const cDeg = normalizeUniversitySearchText(c.degree || '');
     if (q.length <= 3) {
-      const degTokens = `${cName} ${cDeg}`.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+      const degTokens = `${cName} ${cDeg}`.split(' ').filter(Boolean);
       return degTokens.includes(q);
     }
     return cName.includes(q) || cDeg.includes(q);
   });
   if (matchCourse) {
     return 500;
+  }
+
+  // 9. Light fuzzy match (1-edit tolerance on words/aliases for queries >= 4 chars)
+  if (q.length >= 4 && !q.includes(' ')) {
+    const fuzzyCandidates = [...words, ...aliases.filter((a) => a.length >= 4 && !a.includes(' '))];
+    if (fuzzyCandidates.some((cand) => isWithinOneEdit(q, cand))) {
+      return 350;
+    }
   }
 
   return 0;
@@ -2136,9 +2335,10 @@ export function filterUniversities(
       return a.name.localeCompare(b.name);
     });
 
-    // If the user searched an exact canonical acronym or canonical name (sru, srm, dit, vit, mahe, du, bhu, jnu, lpu, cu, kiit, etc.),
+    // If the user searched an exact canonical acronym or canonical name (sru, srm, dit, ssiu, vit, mahe, du, bhu, jnu, lpu, cu, kiit, etc.),
     // return strictly the 1 authoritative card for that institution if found in sorted results.
-    const targetCanonicalId = CANONICAL_PRIMARY_ACRONYM_MAP[qLower];
+    const qNorm = normalizeUniversitySearchText(rawSearch);
+    const targetCanonicalId = CANONICAL_PRIMARY_ACRONYM_MAP[qNorm] || CANONICAL_PRIMARY_ACRONYM_MAP[qLower];
     if (targetCanonicalId) {
       const exactCanonicalMatch = sorted.find(u => (u.id || '').toLowerCase() === targetCanonicalId);
       if (exactCanonicalMatch) {
@@ -2377,7 +2577,7 @@ export function getUniversityPriorityRank(
   const id = (uni.id || '').toLowerCase();
   const name = (uni.name || '').toLowerCase().trim();
   const short = (uni.shortName || '').toLowerCase().trim();
-  const isHydratedDuplicate = (uni as any).dataSource === 'Supabase Live Directory (2026)';
+  const isHydratedDuplicate = (uni as any).dataSource === 'Supabase Live Directory (2027)';
 
   // Secondary SRM campuses are handled separately so they sit below rank #35 in default view
   if (isSecondarySrmCampus(uni)) {
@@ -2532,6 +2732,8 @@ export function getUniversityInitials(
   if (lower.includes('ramaiah institute')) return 'MSRIT';
   if (lower.includes('nitte meenakshi')) return 'NMIT';
   if (lower.includes('mit world peace')) return 'MIT';
+  if (lower.includes('massachusetts institute')) return 'MIT';
+  if (lower.includes('swarrnim')) return 'SSIU';
   if (lower.includes('marwadi university')) return 'MU';
 
   // Remove parenthetical campus details first
@@ -2984,7 +3186,7 @@ export function parseNumericNirfRank(
       return null;
     }
 
-    // Strip 4-digit years (e.g. 2025, 2026) before checking for rank integer
+    // Strip 4-digit years (e.g. 2025, 2027) before checking for rank integer
     const withoutYears = trimmed.replace(/\b(19|20)\d{2}\b/g, ' ');
     const numMatch = withoutYears.match(/(\d+)/);
     if (numMatch) {

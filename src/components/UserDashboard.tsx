@@ -52,7 +52,7 @@ import {
 import {
   sanitizeNepalPhoneInput,
   getNepalPhoneMaxLength,
-  validateNepalPhone
+  validateRequiredNepalPhone
 } from '../utils/phoneValidation.ts';
 import {
   type AccountSubView,
@@ -157,6 +157,8 @@ export const UserDashboard: React.FC = () => {
   const [isInlineRecoveryOtp, setIsInlineRecoveryOtp] = useState(false);
   const [loginName, setLoginName] = useState('');
   const [loginPhone, setLoginPhone] = useState('');
+  const [inlinePhoneError, setInlinePhoneError] = useState('');
+  const inlineSignupPhoneRef = useRef<HTMLInputElement | null>(null);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [confirmLoginPassword, setConfirmLoginPassword] = useState('');
@@ -552,7 +554,7 @@ export const UserDashboard: React.FC = () => {
         eventType: 'profile_updated',
         targetId: finalProfile.id,
         targetName: finalCheck.isVerified
-          ? 'Profile Completed (100% Verified)'
+          ? 'Profile Completed (Verified)'
           : `Profile Updated (${finalCheck.completionPercentage}%)`,
         sourcePage: 'Account Edit Profile',
         userId: finalProfile.id,
@@ -812,33 +814,35 @@ export const UserDashboard: React.FC = () => {
     if (cleanEmail) setLoginEmail(cleanEmail);
 
     if (authSubMode === 'signup') {
+      const phoneCheck = validateRequiredNepalPhone(loginPhone);
       const signUpValidation = validateSignUpFormFields({
         fullName: loginName,
         email: cleanEmail,
+        phone: loginPhone,
         city: loginAddress,
         qualification: loginQualification,
         targetCourse: loginCourse,
         password: loginPassword,
         confirmPassword: confirmLoginPassword
       });
+      if (!phoneCheck.valid) {
+        setInlinePhoneError(phoneCheck.error || 'WhatsApp / Phone number is required');
+      } else {
+        setInlinePhoneError('');
+      }
       if (!signUpValidation.isValid) {
         setAuthError(signUpValidation.errorMessage || 'Please complete all required registration fields.');
-        return;
-      }
-
-      const rawSignupPhone = loginPhone.trim() && loginPhone.trim() !== '+977' ? loginPhone.trim() : '';
-      if (rawSignupPhone) {
-        const phoneCheck = validateNepalPhone(rawSignupPhone);
-        if (!phoneCheck.valid) {
-          setAuthError(phoneCheck.error!);
-          return;
+        if (!phoneCheck.valid && inlineSignupPhoneRef.current) {
+          inlineSignupPhoneRef.current.focus();
+          inlineSignupPhoneRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+        return;
       }
 
       inFlightAuthRef.current = true;
       setIsSendingOtp(true);
       try {
-        const cleanPhone = rawSignupPhone ? validateNepalPhone(rawSignupPhone).normalized : '';
+        const cleanPhone = phoneCheck.normalized;
 
         if (isSupabaseConfigured()) {
           const signUpRes = await authService.signUpWithEmail(
@@ -1686,6 +1690,7 @@ export const UserDashboard: React.FC = () => {
                     onClick={() => {
                       setAuthSubMode('signin');
                       setAuthError('');
+                      setInlinePhoneError('');
                       setAuthSuccessMsg('');
                     }}
                     className={`flex-1 py-1.5 px-2 rounded-lg text-center transition-all cursor-pointer ${
@@ -1702,6 +1707,7 @@ export const UserDashboard: React.FC = () => {
                     onClick={() => {
                       setAuthSubMode('signup');
                       setAuthError('');
+                      setInlinePhoneError('');
                       setAuthSuccessMsg('');
                     }}
                     className={`flex-1 py-1.5 px-2 rounded-lg text-center transition-all cursor-pointer ${
@@ -2032,21 +2038,45 @@ export const UserDashboard: React.FC = () => {
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-0.5 truncate">
-                            WhatsApp / Phone
+                            WhatsApp / Phone *
                           </label>
                           <div className="relative">
-                            <Phone className="w-3 h-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" />
+                            <Phone className={`w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none ${inlinePhoneError ? 'text-rose-500' : 'text-slate-500'}`} />
                             <input
+                              ref={inlineSignupPhoneRef}
                               type="tel"
                               inputMode="tel"
+                              required
+                              aria-required="true"
+                              aria-invalid={Boolean(inlinePhoneError)}
+                              aria-describedby={inlinePhoneError ? 'inline-signup-phone-error' : undefined}
                               data-testid="inline-signup-phone"
                               maxLength={getNepalPhoneMaxLength(loginPhone)}
                               value={loginPhone}
-                              onChange={(e) => setLoginPhone(sanitizeNepalPhoneInput(e.target.value))}
+                              onChange={(e) => {
+                                const next = sanitizeNepalPhoneInput(e.target.value);
+                                setLoginPhone(next);
+                                if (inlinePhoneError && validateRequiredNepalPhone(next).valid) {
+                                  setInlinePhoneError('');
+                                }
+                              }}
                               placeholder="98XXXXXXXX or +97798XXXXXXXX"
-                              className="glass-account-input w-full h-8 sm:h-8.5 py-1.5 pl-7 pr-2 rounded-xl text-xs"
+                              className={`glass-account-input w-full h-8 sm:h-8.5 py-1.5 pl-7 pr-2 rounded-xl text-xs transition-colors ${
+                                inlinePhoneError ? '!border-rose-500 !bg-rose-50/50 focus:!border-rose-600 focus:!ring-rose-500/20' : ''
+                              }`}
                             />
                           </div>
+                          {inlinePhoneError && (
+                            <p
+                              id="inline-signup-phone-error"
+                              role="alert"
+                              data-testid="inline-signup-phone-error"
+                              className="mt-1 flex items-center gap-1 text-[10px] sm:text-[10.5px] font-semibold text-rose-600 leading-tight"
+                            >
+                              <AlertCircle className="w-3 h-3 shrink-0" />
+                              <span>{inlinePhoneError}</span>
+                            </p>
+                          )}
                         </div>
                         <div>
                           <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-0.5 truncate">

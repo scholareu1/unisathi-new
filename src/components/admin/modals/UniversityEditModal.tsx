@@ -1,11 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { X, Building, Save, Upload, Plus, Trash2 } from 'lucide-react';
+import { X, Building, Save, Upload, Plus, Trash2, Globe2 } from 'lucide-react';
 import { University, UniversityType, PublishStatus } from '../../../types/index.ts';
+import {
+  COUNTRY_CATALOG,
+  SupportedCountryCode,
+  getCountryByCode,
+  formatUsdAmount,
+  resolveUniversityCountryCode
+} from '../../../utils/countryCatalog.ts';
 
 interface UniversityEditModalProps {
   isOpen: boolean;
   onClose: () => void;
   university?: University | null;
+  defaultCountryCode?: SupportedCountryCode;
   onSave: (uni: University) => void;
   onDelete?: (id: string) => void;
 }
@@ -14,9 +22,12 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
   isOpen,
   onClose,
   university,
+  defaultCountryCode = 'IN',
   onSave
 }) => {
   const isEditing = !!university;
+
+  const [countryCode, setCountryCode] = useState<SupportedCountryCode>(defaultCountryCode);
 
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
@@ -26,6 +37,10 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
   const [naacGrade, setNaacGrade] = useState<'A++' | 'A+' | 'A' | 'B++' | 'Unaccredited'>('A+');
   const [nirfRanking, setNirfRanking] = useState('');
   const [minAnnualTuition, setMinAnnualTuition] = useState(140000);
+  const [yearlyFeeMin, setYearlyFeeMin] = useState<number>(25000);
+  const [yearlyFeeMax, setYearlyFeeMax] = useState<number>(45000);
+  const [yearlyFeeDisplay, setYearlyFeeDisplay] = useState('');
+  const [intakeMonths, setIntakeMonths] = useState('Sep & Jan');
   const [nepaliStudents, setNepaliStudents] = useState(300);
   const [officialWebsite, setOfficialWebsite] = useState('https://');
   const [logoUrl, setLogoUrl] = useState('');
@@ -43,22 +58,38 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
   const [borderPickup, setBorderPickup] = useState(true);
   const [validationError, setValidationError] = useState('');
 
+  const countryMeta = getCountryByCode(countryCode);
+  const isIndia = countryMeta.isIndia;
+
   useEffect(() => {
     setValidationError('');
     if (university) {
+      const resolvedCc = resolveUniversityCountryCode(university);
+      const resolvedMeta = getCountryByCode(resolvedCc);
+      setCountryCode(resolvedCc);
       setName(university.name);
       setShortName(university.shortName);
       setCity(university.city);
       setState(university.state);
       setType(university.type);
       setNaacGrade(university.naacGrade);
-      setNirfRanking(university.nirfRanking ? String(university.nirfRanking) : '');
+      setNirfRanking(
+        university.rankingValue !== undefined && university.rankingValue !== null && String(university.rankingValue).trim()
+          ? String(university.rankingValue)
+          : university.nirfRanking
+            ? String(university.nirfRanking)
+            : ''
+      );
       const minCourseFee =
         university.courses && university.courses.length > 0
           ? Math.min(...university.courses.map(c => c.annualTuitionINR))
           : 140000;
       setMinAnnualTuition(minCourseFee);
-      setNepaliStudents(university.nepalSupport?.nepaliStudentCount || 300);
+      setYearlyFeeMin(university.yearlyFeeMin || 25000);
+      setYearlyFeeMax(university.yearlyFeeMax || university.yearlyFeeMin || 45000);
+      setYearlyFeeDisplay(university.yearlyFeeDisplay || '');
+      setIntakeMonths(university.intakeMonths || resolvedMeta.intakeText);
+      setNepaliStudents(university.nepalSupport?.nepaliStudentCount || (resolvedMeta.isIndia ? 300 : 120));
       setOfficialWebsite(university.officialWebsite);
       setLogoUrl(university.logoUrl);
       setBannerUrl(university.bannerUrl);
@@ -66,9 +97,12 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
       setHostelNonAc(university.hostelFeesAnnualINR?.nonAc || 85000);
       setHostelAc(university.hostelFeesAnnualINR?.ac || 110000);
       setMessDetails(
-        university.messDetails || 'North Indian, South Indian & dedicated Nepali food options available.'
+        university.messDetails ||
+          (resolvedMeta.isIndia
+            ? 'North Indian, South Indian & dedicated Nepali food options available.'
+            : 'On-campus dining halls & international student meal plans available.')
       );
-      setDeadlineDate(university.admissionDeadlines?.session || '2027-2028 Intake Open');
+      setDeadlineDate(university.admissionDeadlines?.session || `${resolvedMeta.intakeText} Open`);
       setFacilities(
         university.facilities?.length
           ? [...university.facilities]
@@ -76,33 +110,43 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
       );
       setPublishStatus(university.publishStatus || 'published');
       setIsFeatured(Boolean(university.isFeatured));
-      setEquivalenceSupport(university.nepalSupport?.equivalenceSupport ?? true);
-      setBorderPickup(university.nepalSupport?.borderPickupAvailable ?? true);
+      setEquivalenceSupport(university.nepalSupport?.equivalenceSupport ?? resolvedMeta.isIndia);
+      setBorderPickup(university.nepalSupport?.borderPickupAvailable ?? resolvedMeta.isIndia);
     } else {
+      const targetMeta = getCountryByCode(defaultCountryCode);
+      setCountryCode(targetMeta.code);
       setName('');
       setShortName('');
-      setCity('Mohali');
-      setState('Punjab');
-      setType('Private University');
-      setNaacGrade('A++');
-      setNirfRanking('28');
+      setCity(targetMeta.isIndia ? 'Mohali' : '');
+      setState(targetMeta.isIndia ? 'Punjab' : '');
+      setType(targetMeta.isIndia ? 'Private University' : 'Central / Government');
+      setNaacGrade(targetMeta.isIndia ? 'A++' : 'Unaccredited');
+      setNirfRanking(targetMeta.isIndia ? '28' : '');
       setMinAnnualTuition(135000);
-      setNepaliStudents(400);
-      setOfficialWebsite('https://www.cuchd.in');
+      setYearlyFeeMin(28000);
+      setYearlyFeeMax(42000);
+      setYearlyFeeDisplay('');
+      setIntakeMonths(targetMeta.intakeText);
+      setNepaliStudents(targetMeta.isIndia ? 400 : 80);
+      setOfficialWebsite('https://');
       setLogoUrl('https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=120&auto=format&fit=crop&q=80');
       setBannerUrl('https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80');
       setOverview('');
       setHostelNonAc(85000);
       setHostelAc(110000);
-      setMessDetails('North Indian, South Indian & dedicated Nepali food options available.');
-      setDeadlineDate('2027-2028 Intake Open');
-      setFacilities(['Wi-Fi Campus', 'Hostel', 'Sports Complex', 'Library', 'Medical Center']);
+      setMessDetails(
+        targetMeta.isIndia
+          ? 'North Indian, South Indian & dedicated Nepali food options available.'
+          : 'On-campus dining halls, student residences & international support.'
+      );
+      setDeadlineDate(targetMeta.isIndia ? '2027-2028 Intake Open' : targetMeta.intakeText);
+      setFacilities(['Wi-Fi Campus', 'Student Residences', 'Sports Complex', 'Library', 'International Office']);
       setPublishStatus('published');
       setIsFeatured(false);
-      setEquivalenceSupport(true);
-      setBorderPickup(true);
+      setEquivalenceSupport(targetMeta.isIndia);
+      setBorderPickup(targetMeta.isIndia);
     }
-  }, [university, isOpen]);
+  }, [university, isOpen, defaultCountryCode]);
 
   if (!isOpen) return null;
 
@@ -143,22 +187,44 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
 
+    const computedFeeMin = isIndia ? undefined : Math.max(0, Number(yearlyFeeMin) || 0);
+    const computedFeeMax = isIndia
+      ? undefined
+      : Math.max(computedFeeMin || 0, Number(yearlyFeeMax) || 0);
+    const computedFeeDisplay = isIndia
+      ? undefined
+      : yearlyFeeDisplay.trim() ||
+        (computedFeeMin && computedFeeMax && computedFeeMax > computedFeeMin
+          ? `${formatUsdAmount(computedFeeMin)} - ${formatUsdAmount(computedFeeMax)} / yr`
+          : computedFeeMin
+            ? `${formatUsdAmount(computedFeeMin)} / yr`
+            : 'Fee on Request');
+    const cleanRankStr = nirfRanking.trim();
+    const numericRank = cleanRankStr && /^\d+$/.test(cleanRankStr) ? Number(cleanRankStr) : cleanRankStr || undefined;
+
     const updatedCourses =
       university?.courses && university.courses.length > 0
         ? university.courses.map((c, idx) =>
-            idx === 0 ? { ...c, annualTuitionINR: minAnnualTuition } : c
+            idx === 0
+              ? {
+                  ...c,
+                  annualTuitionINR: isIndia ? minAnnualTuition : c.annualTuitionINR,
+                  annualTuitionUSD: !isIndia ? computedFeeMin : c.annualTuitionUSD
+                }
+              : c
           )
         : [
             {
               id: `course-${Date.now()}-1`,
-              name: 'B.Tech Computer Science & Engineering',
+              name: isIndia ? 'B.Tech Computer Science & Engineering' : 'B.Sc / M.Sc Computer Science & AI',
               degree: 'Bachelor',
               stream: 'Engineering & Tech',
-              duration: '4 Years',
-              annualTuitionINR: minAnnualTuition,
-              eligibility: 'Class 12 / NEB 60% with PCM',
+              duration: isIndia ? '4 Years' : '3 - 4 Years',
+              annualTuitionINR: isIndia ? minAnnualTuition : 0,
+              annualTuitionUSD: !isIndia ? computedFeeMin : undefined,
+              eligibility: isIndia ? 'Class 12 / NEB 60% with PCM' : 'NEB +2 / High School Diploma + IELTS/TOEFL',
               minPercentageNEB: 60,
-              scholarshipUpTo: 'Up to 50% SAARC Waiver'
+              scholarshipUpTo: isIndia ? 'Up to 50% SAARC Waiver' : 'Merit Scholarships Available'
             },
             {
               id: `course-${Date.now()}-2`,
@@ -166,70 +232,87 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
               degree: 'Bachelor',
               stream: 'Management',
               duration: '3 Years',
-              annualTuitionINR: Math.round(minAnnualTuition * 0.85),
-              eligibility: 'Class 12 / NEB 50% Any Stream',
+              annualTuitionINR: isIndia ? Math.round(minAnnualTuition * 0.85) : 0,
+              annualTuitionUSD: !isIndia && computedFeeMin ? Math.round(computedFeeMin * 0.9) : undefined,
+              eligibility: isIndia ? 'Class 12 / NEB 50% Any Stream' : 'NEB +2 / High School Diploma + English Proficiency',
               minPercentageNEB: 50,
-              scholarshipUpTo: 'Up to 30% SAARC Waiver'
+              scholarshipUpTo: isIndia ? 'Up to 30% SAARC Waiver' : 'International Merit Awards'
             }
           ];
 
     const payload: University = {
-      id: university?.id || `uni-${Date.now()}`,
+      id: university?.id || `${isIndia ? 'uni' : `intl-${countryMeta.code.toLowerCase()}`}-${Date.now()}`,
       name: name.trim(),
       shortName: sName,
       slug,
       city: city.trim(),
-      state: state.trim(),
+      state: state.trim() || countryMeta.name,
+      country: countryMeta.name,
+      countryCode: countryMeta.code,
+      countryName: countryMeta.name,
+      rankingType: countryMeta.rankingType,
+      rankingValue: numericRank,
+      currency: countryMeta.currency,
+      yearlyFeeMin: computedFeeMin,
+      yearlyFeeMax: computedFeeMax,
+      yearlyFeeDisplay: computedFeeDisplay,
+      tuitionFeeText: computedFeeDisplay || university?.tuitionFeeText,
+      intakeMonths: intakeMonths.trim() || countryMeta.intakeText,
       established: university?.established || 2012,
       type,
-      nirfRanking: nirfRanking ? Number(nirfRanking) || nirfRanking : undefined,
-      naacGrade,
+      nirfRanking: numericRank,
+      naacGrade: isIndia ? naacGrade : 'Unaccredited',
       logoUrl:
         logoUrl.trim() ||
         'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=120&auto=format&fit=crop&q=80',
       bannerUrl:
         bannerUrl.trim() ||
         'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
-      campusSize: university?.campusSize || '150 Acres',
+      campusSize: university?.campusSize || (isIndia ? '150 Acres' : 'Urban Campus'),
       officialWebsite: officialWebsite.trim(),
       verifiedStatus: true,
       verifiedDate: new Date().toISOString().split('T')[0],
       overview:
         overview.trim() ||
-        `${name.trim()} is an accredited institution welcoming Nepali scholars with SAARC tuition waivers.`,
+        (isIndia
+          ? `${name.trim()} is an accredited institution welcoming Nepali scholars with SAARC tuition waivers.`
+          : `${name.trim()} is a globally recognized institution in ${countryMeta.fullName} welcoming international students from Nepal.`),
       hostelFeesAnnualINR: {
-        nonAc: Number(hostelNonAc) || 85000,
-        ac: Number(hostelAc) || 110000
+        nonAc: isIndia ? Number(hostelNonAc) || 85000 : 0,
+        ac: isIndia ? Number(hostelAc) || 110000 : 0
       },
       messDetails:
         messDetails.trim() ||
-        'North Indian, South Indian & dedicated Nepali food options available.',
+        (isIndia
+          ? 'North Indian, South Indian & dedicated Nepali food options available.'
+          : 'On-campus dining halls & international student meal plans available.'),
       facilities,
       placementStats: university?.placementStats || {
-        averagePackageLPA: 7.5,
-        highestPackageLPA: 54.75,
-        topRecruiters: ['Amazon', 'Microsoft', 'Cognizant', 'Wipro'],
+        averagePackageLPA: isIndia ? 7.5 : 0,
+        highestPackageLPA: isIndia ? 54.75 : 0,
+        topRecruiters: isIndia ? ['Amazon', 'Microsoft', 'Cognizant', 'Wipro'] : ['Google', 'Microsoft', 'Deloitte', 'Amazon'],
         placementRatePercent: 92
       },
       courses: updatedCourses,
-      scholarshipsAvailable: university?.scholarshipsAvailable || [
-        'SAARC Merit Scholarship (20-50%)',
-        'COMPEX Scheme Compatible'
-      ],
+      scholarshipsAvailable: university?.scholarshipsAvailable || (
+        isIndia
+          ? ['SAARC Merit Scholarship (20-50%)', 'COMPEX Scheme Compatible']
+          : ['International Merit Scholarship', 'Graduate Assistantships']
+      ),
       admissionDeadlines: {
-        session: deadlineDate.trim() || '2027-2028 Intake Open',
+        session: deadlineDate.trim() || (isIndia ? '2027-2028 Intake Open' : countryMeta.intakeText),
         deadlineDate: '',
         isOngoing: true
       },
       nepalSupport: {
         internationalDesk: true,
-        nepaliStudentCount: Number(nepaliStudents) || 300,
+        nepaliStudentCount: Number(nepaliStudents) || (isIndia ? 300 : 80),
         nepaliAssociation: `${name.trim()} Nepali Students Welfare Society`,
         equivalenceSupport,
         borderPickupAvailable: borderPickup
       },
       isSampleData: false,
-      dataSource: 'UniKhoj Verified Database',
+      dataSource: isIndia ? 'UniKhoj Verified Database' : 'UniKhoj Global Destinations Catalog (2027)',
       publishStatus: overridePublishStatus || publishStatus,
       isFeatured,
       featuredPriority: isFeatured ? (university?.featuredPriority ?? 1) : undefined,
@@ -278,6 +361,46 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
             </div>
           )}
 
+          {/* Destination Country Selector */}
+          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <div>
+              <label className="flex items-center gap-1.5 font-bold text-slate-800 mb-1">
+                <Globe2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Destination Country *</span>
+              </label>
+              <select
+                data-testid="uni-edit-country-select"
+                value={countryCode}
+                onChange={e => {
+                  const nextCc = e.target.value as SupportedCountryCode;
+                  const nextMeta = getCountryByCode(nextCc);
+                  setCountryCode(nextCc);
+                  setIntakeMonths(nextMeta.intakeText);
+                  if (!isEditing) {
+                    setDeadlineDate(nextMeta.isIndia ? '2027-2028 Intake Open' : nextMeta.intakeText);
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-blue-300 bg-white font-bold text-slate-900"
+              >
+                {COUNTRY_CATALOG.map(c => (
+                  <option key={c.code} value={c.code}>
+                    {c.fullName} ({c.code}) — {c.currency} / {c.rankingType}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="text-[11px] text-slate-600 space-y-0.5 sm:pt-4">
+              <div className="font-bold text-slate-800">
+                Active Schema: <span className="text-blue-700">{countryMeta.currency} ({countryMeta.currencySymbol})</span> · <span className="text-amber-700">{countryMeta.rankingType} Ranking</span>
+              </div>
+              <div>
+                {isIndia
+                  ? 'Uses Indian NIRF ranking, NAAC grade, and INR annual tuition.'
+                  : `Uses QS World Ranking, USD yearly tuition, and ${countryMeta.name} directory isolation.`}
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="block font-bold text-slate-700 mb-1">University Full Name *</label>
@@ -286,7 +409,7 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
                 required
                 value={name}
                 onChange={e => setName(e.target.value)}
-                placeholder="e.g., Chandigarh University"
+                placeholder={isIndia ? 'e.g., Chandigarh University' : 'e.g., Massachusetts Institute of Technology'}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-orange-500 focus:outline-hidden"
               />
             </div>
@@ -297,7 +420,7 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
                 type="text"
                 value={shortName}
                 onChange={e => setShortName(e.target.value)}
-                placeholder="e.g., CU"
+                placeholder={isIndia ? 'e.g., CU' : 'e.g., MIT'}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-orange-500 focus:outline-hidden"
               />
             </div>
@@ -311,19 +434,21 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
                 required
                 value={city}
                 onChange={e => setCity(e.target.value)}
-                placeholder="e.g., Mohali"
+                placeholder={isIndia ? 'e.g., Mohali' : 'e.g., Cambridge'}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               />
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Indian State *</label>
+              <label className="block font-bold text-slate-700 mb-1">
+                {isIndia ? 'Indian State *' : `${countryMeta.regionLabel} *`}
+              </label>
               <input
                 type="text"
                 required
                 value={state}
                 onChange={e => setState(e.target.value)}
-                placeholder="e.g., Punjab"
+                placeholder={isIndia ? 'e.g., Punjab' : `e.g., ${countryMeta.name}`}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               />
             </div>
@@ -357,65 +482,115 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">NAAC Grade</label>
-              <select
-                value={naacGrade}
-                onChange={e => setNaacGrade(e.target.value as any)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
-              >
-                <option value="A++">A++</option>
-                <option value="A+">A+</option>
-                <option value="A">A</option>
-                <option value="B++">B++</option>
-                <option value="Unaccredited">Unaccredited</option>
-              </select>
-            </div>
+            {isIndia ? (
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">NAAC Grade</label>
+                <select
+                  value={naacGrade}
+                  onChange={e => setNaacGrade(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="A++">A++</option>
+                  <option value="A+">A+</option>
+                  <option value="A">A</option>
+                  <option value="B++">B++</option>
+                  <option value="Unaccredited">Unaccredited</option>
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Main Intakes</label>
+                <input
+                  type="text"
+                  value={intakeMonths}
+                  onChange={e => setIntakeMonths(e.target.value)}
+                  placeholder="e.g., Sep & Jan"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            )}
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">NIRF Ranking</label>
+              <label className="block font-bold text-slate-700 mb-1">
+                {isIndia ? 'NIRF Ranking' : 'QS World Ranking'}
+              </label>
               <input
                 type="text"
                 value={nirfRanking}
                 onChange={e => setNirfRanking(e.target.value)}
-                placeholder="e.g., 20"
+                placeholder={isIndia ? 'e.g., 20' : 'e.g., 1 or 101-150'}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Starting Annual Tuition (INR)</label>
-              <input
-                type="number"
-                value={minAnnualTuition}
-                onChange={e => setMinAnnualTuition(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
-              />
-            </div>
+          {isIndia ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Starting Annual Tuition (INR ₹)</label>
+                <input
+                  type="number"
+                  value={minAnnualTuition}
+                  onChange={e => setMinAnnualTuition(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
 
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Nepali Students Enrolled</label>
-              <input
-                type="number"
-                value={nepaliStudents}
-                onChange={e => setNepaliStudents(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
-              />
-            </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nepali Students Enrolled</label>
+                <input
+                  type="number"
+                  value={nepaliStudents}
+                  onChange={e => setNepaliStudents(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
 
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Admission Intake Status</label>
-              <input
-                type="text"
-                value={deadlineDate}
-                onChange={e => setDeadlineDate(e.target.value)}
-                placeholder="2027-2028 Intake Open"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300"
-              />
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Admission Intake Status</label>
+                <input
+                  type="text"
+                  value={deadlineDate}
+                  onChange={e => setDeadlineDate(e.target.value)}
+                  placeholder="2027-2028 Intake Open"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Yearly Tuition Min (USD $)</label>
+                <input
+                  type="number"
+                  value={yearlyFeeMin}
+                  onChange={e => setYearlyFeeMin(Number(e.target.value))}
+                  placeholder="e.g., 32000"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Yearly Tuition Max (USD $)</label>
+                <input
+                  type="number"
+                  value={yearlyFeeMax}
+                  onChange={e => setYearlyFeeMax(Number(e.target.value))}
+                  placeholder="e.g., 55000"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Display Fee Label (optional)</label>
+                <input
+                  type="text"
+                  value={yearlyFeeDisplay}
+                  onChange={e => setYearlyFeeDisplay(e.target.value)}
+                  placeholder={`${formatUsdAmount(yearlyFeeMin)} - ${formatUsdAmount(yearlyFeeMax)} / yr`}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Overview / Description */}
           <div>
@@ -429,37 +604,39 @@ export const UniversityEditModal: React.FC<UniversityEditModalProps> = ({
             />
           </div>
 
-          {/* Hostel & Mess Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Hostel Non-AC (INR/yr)</label>
-              <input
-                type="number"
-                value={hostelNonAc}
-                onChange={e => setHostelNonAc(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
-              />
+          {/* Hostel & Mess Details (India-only INR hostel pricing) */}
+          {isIndia && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Hostel Non-AC (INR/yr)</label>
+                <input
+                  type="number"
+                  value={hostelNonAc}
+                  onChange={e => setHostelNonAc(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Hostel AC (INR/yr)</label>
+                <input
+                  type="number"
+                  value={hostelAc}
+                  onChange={e => setHostelAc(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Mess & Food Details</label>
+                <input
+                  type="text"
+                  value={messDetails}
+                  onChange={e => setMessDetails(e.target.value)}
+                  placeholder="Nepali & North Indian mess"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Hostel AC (INR/yr)</label>
-              <input
-                type="number"
-                value={hostelAc}
-                onChange={e => setHostelAc(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Mess & Food Details</label>
-              <input
-                type="text"
-                value={messDetails}
-                onChange={e => setMessDetails(e.target.value)}
-                placeholder="Nepali & North Indian mess"
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-              />
-            </div>
-          </div>
+          )}
 
           {/* Logo & Banner Upload / URL */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">

@@ -17,6 +17,15 @@ import {
 import type { University } from '../types/index.ts';
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { formatCurrency, matchMentorsForUniversity, getExpectedNepaliFeeSummary, formatNirfBadgeText } from '../utils/matching.ts';
+import {
+  formatRankingBadge,
+  formatYearlyFeeDisplayUSD,
+  getCountryByCode,
+  isIndiaCountry,
+  parseNumericRankValue,
+  resolveUniversityCountryCode
+} from '../utils/countryCatalog.ts';
+import { CountryFlag } from './CountryFlag.tsx';
 import { UniMatchScoreBadge } from './UniMatchScoreBadge.tsx';
 import { UniversityLogo } from './UniversityLogo.tsx';
 import { optimizeImageUrl } from '../utils/performanceOptimization.ts';
@@ -56,8 +65,13 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
   const isSaved = savedUniversities.includes(university.id);
   const linkedMentors = matchMentorsForUniversity(university, mentors);
 
+  const isIndia = isIndiaCountry(university);
+  const countryMeta = getCountryByCode(resolveUniversityCountryCode(university));
   const feeSummary = getExpectedNepaliFeeSummary(university);
   const nirfBadge = formatNirfBadgeText(university);
+  const intlRankBadge = formatRankingBadge(university);
+  const intlRankNum = parseNumericRankValue(university.rankingValue ?? university.nirfRanking);
+  const intlFeeDisplay = formatYearlyFeeDisplayUSD(university);
 
   const handleCompareClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -101,21 +115,41 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
 
         {/* Top Badges - Compact & Highlighted */}
         <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 items-center max-w-[78%]">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/95 text-[#0B2545] shadow-xs flex items-center gap-1 backdrop-blur-xs">
-            <ShieldCheck className="w-3 h-3 text-blue-600" />
-            <span>NAAC {university.naacGrade}</span>
-          </span>
-
-          {nirfBadge.isTop200 ? (
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-sm border border-amber-300 flex items-center gap-1">
-              <Award className="w-3 h-3 text-yellow-100 shrink-0" />
-              <span>{nirfBadge.label}</span>
+          {isIndia ? (
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/95 text-[#0B2545] shadow-xs flex items-center gap-1 backdrop-blur-xs">
+              <ShieldCheck className="w-3 h-3 text-blue-600" />
+              <span>NAAC {university.naacGrade}</span>
             </span>
           ) : (
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#0B2545]/90 text-white shadow-xs backdrop-blur-xs">
-              {nirfBadge.label}
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/95 text-[#0B2545] shadow-xs flex items-center gap-1 backdrop-blur-xs">
+              <CountryFlag country={countryMeta.code} size="xs" />
+              <span>{countryMeta.name}</span>
             </span>
           )}
+
+          {isIndia ? (
+            nirfBadge.isTop200 ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-sm border border-amber-300 flex items-center gap-1">
+                <Award className="w-3 h-3 text-yellow-100 shrink-0" />
+                <span>{nirfBadge.label}</span>
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#0B2545]/90 text-white shadow-xs backdrop-blur-xs">
+                {nirfBadge.label}
+              </span>
+            )
+          ) : intlRankBadge ? (
+            intlRankNum <= 100 ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-sm border border-amber-300 flex items-center gap-1">
+                <Award className="w-3 h-3 text-yellow-100 shrink-0" />
+                <span>{intlRankBadge}</span>
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#0B2545]/90 text-white shadow-xs backdrop-blur-xs">
+                {intlRankBadge}
+              </span>
+            )
+          ) : null}
         </div>
 
         {/* Top Right Action Cluster: Admin Feature/Edit/Delete + Bookmark */}
@@ -195,7 +229,11 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
         <div className="absolute bottom-3 left-3 right-3 text-white flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-medium drop-shadow-sm">
             <MapPin className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-            <span className="line-clamp-1">{university.city}, {university.state}</span>
+            <span className="line-clamp-1">
+              {isIndia
+                ? `${university.city}, ${university.state}`
+                : `${university.city}, ${university.state}, ${countryMeta.name}`}
+            </span>
           </div>
           <span className="text-[11px] text-slate-300 font-medium bg-black/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
             Est. {university.established}
@@ -254,50 +292,86 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
             </div>
           </div>
 
-          {/* Quick Nepali Student Support & CWS Mentor Highlights */}
-          <div 
-            onClick={() => onViewDetails(university)}
-            className="mt-3 py-1.5 px-2.5 rounded-xl bg-orange-50/70 hover:bg-purple-50/80 border border-orange-100 hover:border-purple-200 flex items-center justify-between text-xs text-[#0B2545] cursor-pointer transition-colors"
-          >
-            <div className="flex items-center gap-1.5 font-semibold truncate">
-              <span className="text-sm">🇳🇵</span>
-              <span className="truncate">
-                {linkedMentors.length > 0
-                  ? `Talk to ${linkedMentors[0].name.split(' ')[0]} (${linkedMentors[0].fromCityNepal.split(',')[0]})`
-                  : `${university.nepalSupport.nepaliStudentCount}+ Nepali Seniors`}
-              </span>
+          {/* Quick Student Support & Highlights */}
+          {isIndia ? (
+            <div 
+              onClick={() => onViewDetails(university)}
+              className="mt-3 py-1.5 px-2.5 rounded-xl bg-orange-50/70 hover:bg-purple-50/80 border border-orange-100 hover:border-purple-200 flex items-center justify-between text-xs text-[#0B2545] cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-1.5 font-semibold truncate">
+                <span className="text-sm">🇳🇵</span>
+                <span className="truncate">
+                  {linkedMentors.length > 0
+                    ? `Talk to ${linkedMentors[0].name.split(' ')[0]} (${linkedMentors[0].fromCityNepal.split(',')[0]})`
+                    : `${university.nepalSupport.nepaliStudentCount}+ Nepali Seniors`}
+                </span>
+              </div>
+              {university.nepalSupport.equivalenceSupport && (
+                <span className="text-[10px] text-emerald-700 font-bold bg-emerald-100/70 px-2 py-0.5 rounded-md shrink-0">
+                  TU Equivalence OK
+                </span>
+              )}
             </div>
-            {university.nepalSupport.equivalenceSupport && (
+          ) : (
+            <div 
+              onClick={() => onViewDetails(university)}
+              className="mt-3 py-1.5 px-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-50 border border-blue-100 flex items-center justify-between text-xs text-[#0B2545] cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-1.5 font-semibold truncate">
+                <CountryFlag country={countryMeta.code} size="xs" />
+                <span className="truncate">{university.intakeMonths || countryMeta.intakeText}</span>
+              </div>
               <span className="text-[10px] text-emerald-700 font-bold bg-emerald-100/70 px-2 py-0.5 rounded-md shrink-0">
-                TU Equivalence OK
+                Open to Apply
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Highest Package: Domestic Student & International Student */}
-          <div className="mt-3 grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-white/50 border border-white/80 text-[11px]">
-            <div>
-              <span className="text-[10px] text-slate-500 uppercase tracking-tight block font-semibold">
-                🇮🇳 Domestic Highest
-              </span>
-              <span className="font-extrabold text-[#0B2545] text-xs">
-                ₹{university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA
-              </span>
+          {/* Highest Package (India) or Key Highlights (International) */}
+          {isIndia ? (
+            <div className="mt-3 grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-white/50 border border-white/80 text-[11px]">
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase tracking-tight block font-semibold">
+                  🇮🇳 Domestic Highest
+                </span>
+                <span className="font-extrabold text-[#0B2545] text-xs">
+                  ₹{university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA
+                </span>
+              </div>
+              <div className="border-l border-slate-200 pl-2">
+                <span className="text-[10px] text-emerald-700 uppercase tracking-tight block font-bold">
+                  🌍 International Offer
+                </span>
+                <span className="font-extrabold text-emerald-600 text-xs">
+                  {university.placementStats.highestInternationalPackageText || 
+                   (university.placementStats.highestInternationalPackageLPA 
+                     ? `₹${university.placementStats.highestInternationalPackageLPA >= 100 
+                          ? (university.placementStats.highestInternationalPackageLPA / 100).toFixed(2) + ' Cr' 
+                          : university.placementStats.highestInternationalPackageLPA + ' LPA'}`
+                     : `₹1.02 Cr`)}
+                </span>
+              </div>
             </div>
-            <div className="border-l border-slate-200 pl-2">
-              <span className="text-[10px] text-emerald-700 uppercase tracking-tight block font-bold">
-                🌍 International Offer
-              </span>
-              <span className="font-extrabold text-emerald-600 text-xs">
-                {university.placementStats.highestInternationalPackageText || 
-                 (university.placementStats.highestInternationalPackageLPA 
-                   ? `₹${university.placementStats.highestInternationalPackageLPA >= 100 
-                        ? (university.placementStats.highestInternationalPackageLPA / 100).toFixed(2) + ' Cr' 
-                        : university.placementStats.highestInternationalPackageLPA + ' LPA'}`
-                   : `₹1.02 Cr`)}
-              </span>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-white/50 border border-white/80 text-[11px]">
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase tracking-tight block font-semibold">
+                  Global Ranking
+                </span>
+                <span className="font-extrabold text-[#0B2545] text-xs">
+                  {intlRankBadge || 'QS Ranked'}
+                </span>
+              </div>
+              <div className="border-l border-slate-200 pl-2">
+                <span className="text-[10px] text-emerald-700 uppercase tracking-tight block font-bold">
+                  Scholarships
+                </span>
+                <span className="font-extrabold text-emerald-600 text-xs truncate block">
+                  {university.scholarshipsAvailable?.length || 0}+ Options
+                </span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Popular Courses Pills */}
           <div className="mt-3">
@@ -311,7 +385,7 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
                   key={c.id} 
                   className="px-2 py-0.5 text-xs rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-medium"
                 >
-                  {c.degree}
+                  {isIndia ? c.degree : c.name}
                 </span>
               ))}
               {university.courses.length > 3 && (
@@ -325,28 +399,30 @@ const UniversityCardComponent: React.FC<UniversityCardProps> = ({
 
         {/* Pricing & Compare Toggle */}
         <div className="pt-3 border-t border-slate-100 space-y-2.5">
-          {/* Sleek Single-Line Hostel & Average 4-Year Package Highlighted Badges */}
-          <div
-            data-testid={`uni-card-total-pkg-${university.id}`}
-            className="flex flex-wrap items-center gap-1 text-[10px] sm:text-[11px] leading-tight"
-            title={feeSummary.singleLinePackagePillText}
-          >
-            <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
-              Hostel: {feeSummary.expectedHostelAnnualText}
-            </span>
-            <span className="text-slate-400 font-semibold">•</span>
-            <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
-              Avg. 4-Yr Package (with Hostel): {feeSummary.fourYearTotalPackageLakhText}
-            </span>
-          </div>
+          {/* Sleek Single-Line Hostel & Average 4-Year Package Highlighted Badges (India only) */}
+          {isIndia && (
+            <div
+              data-testid={`uni-card-total-pkg-${university.id}`}
+              className="flex flex-wrap items-center gap-1 text-[10px] sm:text-[11px] leading-tight"
+              title={feeSummary.singleLinePackagePillText}
+            >
+              <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
+                Hostel: {feeSummary.expectedHostelAnnualText}
+              </span>
+              <span className="text-slate-400 font-semibold">•</span>
+              <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
+                Avg. 4-Yr Package (with Hostel): {feeSummary.fourYearTotalPackageLakhText}
+              </span>
+            </div>
+          )}
 
           <div className="shrink-0 flex flex-wrap items-center gap-2 sm:justify-end justify-between">
             <div className="min-w-0 whitespace-nowrap mr-auto">
               <span className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wider block leading-tight font-bold">
-                EXPECTED ANNUAL FEE
+                {isIndia ? 'EXPECTED ANNUAL FEE' : 'YEARLY TUITION (USD)'}
               </span>
               <div className="font-extrabold text-[#0B2545] text-sm sm:text-base font-display leading-snug mt-0.5 whitespace-nowrap">
-                {feeSummary.expectedAnnualTuitionText}
+                {isIndia ? feeSummary.expectedAnnualTuitionText : intlFeeDisplay}
               </div>
             </div>
 

@@ -45,7 +45,7 @@ type ActiveToolTab = 'chat' | 'calculator';
 
 const INITIAL_WELCOME_TEXT = `Namaste! 👋 I am the **UniKhoj AI Counselor** for Nepali (+2 / NEB) students:
 
-• **Indian Universities:** Explore **VIT, SRM, Manipal, Chandigarh Univ, LPU, Sharda, DIT & SRU**.
+• **Global Universities:** Explore top accredited campuses worldwide including **VIT, SRM, Manipal, Chandigarh Univ, MIT, Oxford & more**.
 • **SAARC Scholarships:** **20%–50% tuition waivers** on your NEB GPA + **COMPEX/ICCR** grants.
 • **NOC & Expected Fees:** Online **MoEST NOC (noc.moest.gov.np)** & fee estimates in **INR/NPR**.
 
@@ -449,7 +449,7 @@ export const UniKhojAIChat: React.FC<UniKhojAIChatProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] sm:text-xs text-slate-500 leading-tight mt-0.5">
-                    Indian Universities, SAARC Waivers &amp; Expected INR Fees
+                    Global Universities, Scholarships &amp; Expected Fees
                   </p>
                 </div>
               </div>
@@ -556,7 +556,7 @@ export const UniKhojAIChat: React.FC<UniKhojAIChatProps> = ({
                   <div className="flex items-center gap-2 min-w-0">
                     <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span className="font-medium truncate">
-                      Verified Indian Universities • SAARC Waivers • MoEST NOC • INR &amp; NPR Fees
+                      Verified Global Universities • Scholarships • MoEST NOC • Fee Estimates
                     </span>
                   </div>
                   <span className="hidden sm:inline font-semibold text-emerald-700 shrink-0">
@@ -691,7 +691,7 @@ export const UniKhojAIChat: React.FC<UniKhojAIChatProps> = ({
                       data-testid="ai-chat-input"
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
-                      placeholder="Ask about Indian universities, SAARC scholarships, NOC, or fees in INR/NPR..."
+                      placeholder="Ask about Global universities, scholarships, NOC, or fees..."
                       className="flex-1 h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
                     />
                     <button
@@ -961,7 +961,7 @@ export const UniKhojAIChat: React.FC<UniKhojAIChatProps> = ({
                   onClick={() => {
                     setActiveTool('chat');
                     handleSendMessage(
-                      `Which Indian universities offer a ${calcScholarshipPct}% SAARC scholarship for a ${calcDurationYears}-year program with net tuition around ${feeBreakdown.netAnnualTuitionFormatted}/yr?`
+                      `Which Global universities offer a ${calcScholarshipPct}% scholarship for a ${calcDurationYears}-year program with net tuition around ${feeBreakdown.netAnnualTuitionFormatted}/yr?`
                     );
                   }}
                   className="w-full sm:w-auto h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"

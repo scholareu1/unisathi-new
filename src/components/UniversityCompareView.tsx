@@ -343,7 +343,7 @@ export const UniversityCompareView: React.FC = () => {
             <span>Side-by-Side Evaluation</span>
           </div>
           <h1 className="text-lg sm:text-2xl font-extrabold text-[#0B2545] font-display leading-tight">
-            Compare Indian Universities
+            Compare Global Universities
           </h1>
           <p
             data-testid="compare-subtitle"
@@ -474,7 +474,7 @@ export const UniversityCompareView: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-xl font-extrabold text-[#0B2545]">
-                    UniKhoj 🇳🇵 — Official Indian University Comparison Report
+                    UniKhoj 🇳🇵 — Official Global University Comparison Report
                   </div>
                   <div className="text-xs text-slate-600">
                     One Dream | One Journey | One Khoj • Verified Nepali Student Admissions &amp; SAARC Scholarship Desk
@@ -1092,7 +1092,7 @@ export const UniversityCompareView: React.FC = () => {
                   </p>
                   <div className="space-y-2">
                     <div className="font-mono text-xs font-bold text-slate-800 bg-slate-100 p-2.5 rounded-xl border border-slate-200">
-                      Application Reference: <span className="text-blue-700">{referenceNumber || 'REF-UNIKHOJ-2026-9182'}</span>
+                      Application Reference: <span className="text-blue-700">{referenceNumber || 'REF-UNIKHOJ-2027-9182'}</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       Your direct application for <strong>{quickApplyUni.name}</strong> has been saved. Our admissions officer will contact your WhatsApp number.

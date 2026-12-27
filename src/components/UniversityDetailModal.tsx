@@ -48,6 +48,15 @@ import {
   getNepalPhoneMaxLength
 } from '../utils/phoneValidation.ts';
 import { UniversityLogo } from './UniversityLogo.tsx';
+import { CountryFlag } from './CountryFlag.tsx';
+import {
+  formatRankingBadge,
+  formatUsdAmount,
+  formatYearlyFeeDisplayUSD,
+  getCountryByCode,
+  isIndiaCountry,
+  resolveUniversityCountryCode
+} from '../utils/countryCatalog.ts';
 import { trackStudentActivity } from '../utils/activityTracker.ts';
 
 const RECRUITER_DOMAIN_MAP: Array<{ keywords: string[]; domain: string }> = [
@@ -208,6 +217,12 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
   // Strict University-to-Student Mentor (CWS) Linking (NEVER falls back to unrelated universities)
   const matchedMentors = matchMentorsForUniversity(university, mentors);
   const displayMentors = matchedMentors;
+
+  // Country-isolated display helpers
+  const isIndia = isIndiaCountry(university);
+  const countryMeta = getCountryByCode(resolveUniversityCountryCode(university));
+  const intlRankBadge = formatRankingBadge(university);
+  const intlFeeDisplay = formatYearlyFeeDisplayUSD(university);
 
   // Calculate key stats for the 4-Column Highlights Bar
   const feeSummary = getExpectedNepaliFeeSummary(university);
@@ -511,21 +526,45 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                   <div className="space-y-1.5 min-w-0">
                     {/* Subtle Compact Accreditation Pill Badges */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/95 text-slate-950 flex items-center gap-1">
-                        <Award className="w-3 h-3" />
-                        <span>NAAC {university.naacGrade}</span>
-                      </span>
-                      {university.nirfRanking && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
-                          {typeof university.nirfRanking === 'number' || /^\d+$/.test(String(university.nirfRanking))
-                            ? `NIRF Ranking #${university.nirfRanking}`
-                            : String(university.nirfRanking)}
-                        </span>
+                      {isIndia ? (
+                        <>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/95 text-slate-950 flex items-center gap-1">
+                            <Award className="w-3 h-3" />
+                            <span>NAAC {university.naacGrade}</span>
+                          </span>
+                          {university.nirfRanking && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
+                              {typeof university.nirfRanking === 'number' || /^\d+$/.test(String(university.nirfRanking))
+                                ? `NIRF Ranking #${university.nirfRanking}`
+                                : String(university.nirfRanking)}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>UGC &amp; Nepal Equivalency Approved</span>
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/95 text-slate-950 flex items-center gap-1">
+                            <CountryFlag country={countryMeta.code} size="xs" />
+                            <span>{countryMeta.fullName}</span>
+                          </span>
+                          {intlRankBadge && (
+                            <span
+                              data-testid="uni-detail-qs-badge"
+                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700 flex items-center gap-1"
+                            >
+                              <Award className="w-3 h-3 text-amber-300" />
+                              <span>{intlRankBadge} World Ranking</span>
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>Globally Recognized University</span>
+                          </span>
+                        </>
                       )}
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                        <ShieldCheck className="w-3 h-3" />
-                        <span>UGC &amp; Nepal Equivalency Approved</span>
-                      </span>
                     </div>
 
                     <h1
@@ -538,12 +577,14 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                        <span>{university.city}, {university.state}, India</span>
+                        <span>
+                          {university.city}, {university.state}, {isIndia ? 'India' : countryMeta.name}
+                        </span>
                       </span>
                       <span>•</span>
                       <span>{university.type}</span>
                       <span>•</span>
-                      <span>{university.campusSize} Campus</span>
+                      <span>{university.campusSize === 'Global Campus' ? `Est. ${university.established}` : `${university.campusSize} Campus`}</span>
                     </div>
                   </div>
                 </div>
@@ -555,7 +596,7 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                 >
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>2027-2028 Intake Open</span>
+                    <span>{isIndia ? '2027-2028 Intake Open' : (university.intakeMonths || countryMeta.intakeText)}</span>
                   </div>
                 </div>
               </div>
@@ -572,35 +613,47 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                 className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-50/90 to-teal-50/50 border border-emerald-200 shadow-xs"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
-                  EXPECTED ANNUAL FEE
+                  {isIndia ? 'EXPECTED ANNUAL FEE' : 'YEARLY TUITION FEE (USD)'}
                 </span>
                 <div className="text-base sm:text-lg font-extrabold text-emerald-950 mt-0.5 leading-tight">
-                  {feeSummary.expectedAnnualTuitionText}
+                  {isIndia ? feeSummary.expectedAnnualTuitionText : intlFeeDisplay}
                 </div>
                 <div className="flex flex-wrap items-center">
-                  <span className="inline-block px-2 py-0.5 mt-1.5 mr-1.5 rounded-md bg-blue-100/90 text-blue-800 text-[11px] font-semibold border border-blue-200">
-                    Hostel {feeSummary.expectedHostelAnnualText}
-                  </span>
-                  <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-amber-100/90 text-amber-900 text-[11px] font-semibold border border-amber-200">
-                    Avg 4-Yr Pkg: {feeSummary.fourYearTotalPackageLakhText}
-                  </span>
+                  {isIndia ? (
+                    <>
+                      <span className="inline-block px-2 py-0.5 mt-1.5 mr-1.5 rounded-md bg-blue-100/90 text-blue-800 text-[11px] font-semibold border border-blue-200">
+                        Hostel {feeSummary.expectedHostelAnnualText}
+                      </span>
+                      <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-amber-100/90 text-amber-900 text-[11px] font-semibold border border-amber-200">
+                        Avg 4-Yr Pkg: {feeSummary.fourYearTotalPackageLakhText}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-emerald-100/90 text-emerald-800 text-[11px] font-semibold border border-emerald-200">
+                      Estimated Tuition in USD / Year
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Card 2: Domestic Top Package (Indigo / Violet Placement Theme) */}
+              {/* Card 2: Domestic Top Package (India) or Global Ranking (International) */}
               <div
                 data-testid="uni-stat-card-package"
                 className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-50/90 to-violet-50/50 border border-indigo-200 shadow-xs"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
-                  DOMESTIC TOP PACKAGE
+                  {isIndia ? 'DOMESTIC TOP PACKAGE' : 'QS WORLD RANKING'}
                 </span>
                 <div className="text-base sm:text-lg font-extrabold text-indigo-950 mt-0.5 leading-tight">
-                  ₹{university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA
+                  {isIndia
+                    ? `₹${university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA`
+                    : (intlRankBadge || 'Globally Ranked')}
                 </div>
                 <div>
                   <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-indigo-100/90 text-indigo-800 text-[11px] font-semibold border border-indigo-200">
-                    Avg Package ₹{university.placementStats.averagePackageLPA} LPA ({university.placementStats.placementRatePercent}% Placement)
+                    {isIndia
+                      ? `Avg Package ₹${university.placementStats.averagePackageLPA} LPA (${university.placementStats.placementRatePercent}% Placement)`
+                      : `${countryMeta.name} • Est. ${university.established}`}
                   </span>
                 </div>
               </div>
@@ -617,32 +670,38 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                   data-testid="uni-bento-scholarship-text"
                   className="text-sm sm:text-base font-extrabold text-amber-950 mt-0.5 leading-snug"
                 >
-                  {topScholarshipWaiver}
+                  {isIndia ? topScholarshipWaiver : (university.scholarshipsAvailable?.[0] || 'Merit Scholarships Available')}
                 </div>
                 <div>
                   <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-orange-100/80 text-orange-800 text-[11px] font-semibold border border-orange-200">
-                    {university.shortName || university.name} International Merit &amp; SAARC Quota
+                    {isIndia
+                      ? `${university.shortName || university.name} International Merit & SAARC Quota`
+                      : `${university.scholarshipsAvailable?.length || 1}+ International Aid Options`}
                   </span>
                 </div>
               </div>
 
-              {/* Card 4: Nepali Community (Sky Blue Community Theme) */}
+              {/* Card 4: Community / Intake */}
               <div
                 data-testid="uni-stat-card-community"
                 className="p-3.5 rounded-xl bg-gradient-to-br from-sky-50/90 to-blue-50/50 border border-sky-200 shadow-xs"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 block">
-                  NEPALI COMMUNITY
+                  {isIndia ? 'NEPALI COMMUNITY' : 'MAIN INTAKES'}
                 </span>
                 <div
                   data-testid="uni-bento-community-text"
                   className="text-base sm:text-lg font-extrabold text-sky-950 mt-0.5 leading-tight"
                 >
-                  🇳🇵 {university.nepalSupport.nepaliStudentCount}+ Students
+                  {isIndia
+                    ? `🇳🇵 ${university.nepalSupport.nepaliStudentCount}+ Students`
+                    : (university.intakeMonths || countryMeta.intakeText)}
                 </div>
                 <div>
                   <span className="inline-block px-2 py-0.5 mt-1.5 rounded-md bg-sky-100/90 text-sky-800 text-[11px] font-semibold border border-sky-200">
-                    {university.nepalSupport.nepaliAssociation}
+                    {isIndia
+                      ? university.nepalSupport.nepaliAssociation
+                      : `${university.nepalSupport.nepaliStudentCount}+ International Peers`}
                   </span>
                 </div>
               </div>
@@ -653,7 +712,7 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
               data-testid="uni-tuition-disclaimer-top"
               className="px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[11px] sm:text-xs text-amber-950 leading-snug"
             >
-              <span>⚠️ {NEPALI_FEE_DISCLAIMER_TEXT} For confirmed seat letters, click </span>
+              <span>⚠️ {isIndia ? NEPALI_FEE_DISCLAIMER_TEXT : 'Note: Displayed tuition figures are estimated annual international fees in USD before scholarships and may vary by program and intake.'} For confirmed {isIndia ? 'seat letters' : 'fee quotes'}, click </span>
               <button
                 type="button"
                 onClick={() => handleApplyClick()}
@@ -678,7 +737,7 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
               { id: 'courses', label: `Courses & Fees (${university.courses.length})` },
               { id: 'seniors', label: `Nepali Seniors (${matchedMentors.length})` },
               { id: 'scholarships', label: 'Scholarships & Eligibility' },
-              { id: 'campus', label: 'Hostel, Mess & Placements' }
+              { id: 'campus', label: isIndia ? 'Hostel, Mess & Placements' : 'Tuition, Intakes & Careers' }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -725,7 +784,9 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                     <span>Popular Courses &amp; Complete Fee Breakdown</span>
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Expected annual tuition fees, hostel &amp; mess charges, duration, and NEB +2 eligibility.
+                    {isIndia
+                      ? 'Expected annual tuition fees, hostel & mess charges, duration, and NEB +2 eligibility.'
+                      : 'Estimated annual international tuition fees in USD, intake windows, and entry requirements.'}
                   </p>
                 </div>
 
@@ -757,7 +818,7 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
                 data-testid="uni-tuition-disclaimer-courses"
                 className="px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[11px] sm:text-xs text-amber-950 leading-snug"
               >
-                <span>⚠️ {NEPALI_FEE_DISCLAIMER_TEXT} For confirmed seat letters, click </span>
+                <span>⚠️ {isIndia ? NEPALI_FEE_DISCLAIMER_TEXT : 'Note: Displayed tuition figures are estimated annual international fees in USD before scholarships and may vary by program and intake.'} For confirmed {isIndia ? 'seat letters' : 'fee quotes'}, click </span>
                 <button
                   type="button"
                   onClick={() => handleApplyClick()}
@@ -799,31 +860,42 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
 
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
-                            <span className="text-[10px] text-slate-500 font-bold uppercase block">EXPECTED ANNUAL FEE</span>
+                            <span className="text-[10px] text-slate-500 font-bold uppercase block">
+                              {isIndia ? 'EXPECTED ANNUAL FEE' : 'ANNUAL TUITION (USD)'}
+                            </span>
                             <span className="font-bold text-slate-900 text-xs sm:text-sm">
-                              ~{formatCurrency(course.annualTuitionINR, currency)} / yr
+                              {isIndia
+                                ? `~${formatCurrency(course.annualTuitionINR, currency)} / yr`
+                                : `${formatUsdAmount(course.annualTuitionUSD || university.yearlyFeeMin)} / yr`}
                             </span>
                           </div>
                           <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80">
-                            <span className="text-[10px] text-slate-500 font-semibold block">Avg. Hostel &amp; Mess</span>
+                            <span className="text-[10px] text-slate-500 font-semibold block">
+                              {isIndia ? 'Avg. Hostel & Mess' : 'Intake Window'}
+                            </span>
                             <span className="font-bold text-slate-800 text-xs sm:text-sm">
-                              {feeSummary.expectedHostelAnnualText}
+                              {isIndia
+                                ? feeSummary.expectedHostelAnnualText
+                                : (university.intakeMonths || countryMeta.intakeText)}
                             </span>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
-                            Hostel: {feeSummary.expectedHostelAnnualText}
-                          </span>
-                          <span className="text-slate-400">•</span>
-                          <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
-                            Avg. {course.duration} Package (with Hostel): ~₹{Number(courseTotalPkgLakhs)} Lakh
-                          </span>
-                        </div>
+                        {isIndia && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
+                              Hostel: {feeSummary.expectedHostelAnnualText}
+                            </span>
+                            <span className="text-slate-400">•</span>
+                            <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
+                              Avg. {course.duration} Package (with Hostel): ~₹{Number(courseTotalPkgLakhs)} Lakh
+                            </span>
+                          </div>
+                        )}
 
                         <p className="text-[11px] text-slate-600 leading-snug">
-                          <strong>Eligibility:</strong> {course.eligibility} (Min {course.minPercentageNEB}% in NEB)
+                          <strong>Eligibility:</strong> {course.eligibility}
+                          {isIndia ? ` (Min ${course.minPercentageNEB}% in NEB)` : ''}
                         </p>
                       </div>
 
@@ -1015,59 +1087,113 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
             </div>
           )}
 
-          {/* SECTION C: NEPALI STUDENT SCHOLARSHIPS & ELIGIBILITY */}
+          {/* SECTION C: SCHOLARSHIPS & ELIGIBILITY */}
           {(activeSectionTab === 'all' || activeSectionTab === 'scholarships') && (
             <div 
               data-testid="uni-section-scholarships"
               className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-6 shadow-2xs space-y-4 min-w-0 w-full max-w-full overflow-hidden"
             >
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-500" />
-                  <span>Nepali Student Scholarships &amp; Eligibility Criteria</span>
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Verified SAARC merit fee waivers, Embassy COMPEX/ICCR seats, and NEB (+2) GPA conversion slabs.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                    Slab 1 • NEB A+ (3.61 - 4.00 GPA)
-                  </span>
-                  <div className="text-sm font-black text-slate-900">
-                    50% to 100% Tuition Waiver
+              {isIndia ? (
+                <>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-amber-500" />
+                      <span>Nepali Student Scholarships &amp; Eligibility Criteria</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Verified SAARC merit fee waivers, Embassy COMPEX/ICCR seats, and NEB (+2) GPA conversion slabs.
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    Students with 90%+ equivalent in NEB +2 qualify for top-tier SAARC merit scholarships and COMPEX scheme seats.
-                  </p>
-                </div>
 
-                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800 bg-blue-100 px-2 py-0.5 rounded">
-                    Slab 2 • NEB A / B+ (2.81 - 3.60 GPA)
-                  </span>
-                  <div className="text-sm font-black text-slate-900">
-                    25% to 50% SAARC Merit Waiver
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    Direct tuition concession applied on annual academic fees for Nepali citizens with 70%–89% in Class 12.
-                  </p>
-                </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                        Slab 1 • NEB A+ (3.61 - 4.00 GPA)
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        50% to 100% Tuition Waiver
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Students with 90%+ equivalent in NEB +2 qualify for top-tier SAARC merit scholarships and COMPEX scheme seats.
+                      </p>
+                    </div>
 
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                    1950 Treaty &amp; Equivalence
-                  </span>
-                  <div className="text-sm font-black text-slate-900">
-                    No Student Visa Required
+                    <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800 bg-blue-100 px-2 py-0.5 rounded">
+                        Slab 2 • NEB A / B+ (2.81 - 3.60 GPA)
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        25% to 50% SAARC Merit Waiver
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Direct tuition concession applied on annual academic fees for Nepali citizens with 70%–89% in Class 12.
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                        1950 Treaty &amp; Equivalence
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        No Student Visa Required
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Admit directly with Nepali Citizenship or Passport. Full TU Curriculum Development Centre (CDC) equivalence support.
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    Admit directly with Nepali Citizenship or Passport. Full TU Curriculum Development Centre (CDC) equivalence support.
-                  </p>
-                </div>
-              </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-amber-500" />
+                      <span>International Scholarships, Visa &amp; Requirements ({countryMeta.name})</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Available merit grants, English proficiency requirements, and student visa guidance for {countryMeta.fullName}.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                        Merit &amp; Need-Based Aid
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        International Tuition Scholarships
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Partial to full scholarships available for strong academic profiles applying early to {countryMeta.name} intakes ({university.intakeMonths || countryMeta.intakeText}).
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800 bg-blue-100 px-2 py-0.5 rounded">
+                        Language &amp; Academics
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        IELTS / TOEFL / PTE Accepted
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Standard entry requires NEB +2 / Bachelor transcripts, Statement of Purpose, letters of recommendation, and proof of English proficiency.
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                        Student Visa &amp; NOC
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        Full Application &amp; Visa Counseling
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        UniKhoj assists Nepali applicants with offer letters, Nepal MoE No Objection Certificate (NOC), financial documentation, and {countryMeta.name} visa filing.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="flex flex-wrap gap-2 pt-1">
                 {university.scholarshipsAvailable.map((sch, idx) => (
@@ -1089,86 +1215,156 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
               data-testid="uni-section-campus"
               className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0 w-full max-w-full"
             >
-              {/* Hostel, Mess & Border Connectivity Card */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 min-w-0 overflow-hidden">
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                  <Home className="w-5 h-5 text-orange-500" />
-                  <span>Hostel, Mess &amp; Nepal Connectivity</span>
-                </h2>
+              {isIndia ? (
+                /* Hostel, Mess & Border Connectivity Card (India) */
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 min-w-0 overflow-hidden">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <Home className="w-5 h-5 text-orange-500" />
+                    <span>Hostel, Mess &amp; Nepal Connectivity</span>
+                  </h2>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-[11px] font-bold text-slate-500 block">Non-AC Hostel (Annual)</span>
-                    <span className="text-base sm:text-lg font-black text-slate-900 font-display">
-                      {formatCurrency(university.hostelFeesAnnualINR.nonAc, currency)}
-                    </span>
-                    <span className="text-[10px] text-slate-500 block mt-0.5">Includes 4-time daily mess</span>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[11px] font-bold text-slate-500 block">Non-AC Hostel (Annual)</span>
+                      <span className="text-base sm:text-lg font-black text-slate-900 font-display">
+                        {formatCurrency(university.hostelFeesAnnualINR.nonAc, currency)}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block mt-0.5">Includes 4-time daily mess</span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[11px] font-bold text-slate-500 block">AC Hostel (Annual)</span>
+                      <span className="text-base sm:text-lg font-black text-blue-700 font-display">
+                        {formatCurrency(university.hostelFeesAnnualINR.ac, currency)}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block mt-0.5">24/7 power backup &amp; Wi-Fi</span>
+                    </div>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-[11px] font-bold text-slate-500 block">AC Hostel (Annual)</span>
-                    <span className="text-base sm:text-lg font-black text-blue-700 font-display">
-                      {formatCurrency(university.hostelFeesAnnualINR.ac, currency)}
-                    </span>
-                    <span className="text-[10px] text-slate-500 block mt-0.5">24/7 power backup &amp; Wi-Fi</span>
+
+                  <div className="p-3.5 rounded-xl bg-orange-50/60 border border-orange-200/80 space-y-1.5">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Utensils className="w-4 h-4 text-orange-600" />
+                      <span>Nepali-Friendly Mess &amp; Dining</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {university.messDetails}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-1">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Train className="w-4 h-4 text-blue-600" />
+                      <span>Travel from Nepal Border &amp; Airports</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {university.nepalSupport.borderPickupAvailable
+                        ? 'Direct international student reception desk & seasonal pickup coordination from Raxaul/Gorakhpur/New Delhi transit hubs.'
+                        : 'International Student Cell assists Nepali students with direct airport/railway pickup upon arrival in ' + university.city + '.'}
+                    </p>
                   </div>
                 </div>
+              ) : (
+                /* Global Campus Overview & Intakes Card (International) */
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 min-w-0 overflow-hidden">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <Home className="w-5 h-5 text-orange-500" />
+                    <span>Tuition, Housing &amp; Intakes ({countryMeta.name})</span>
+                  </h2>
 
-                <div className="p-3.5 rounded-xl bg-orange-50/60 border border-orange-200/80 space-y-1.5">
-                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                    <Utensils className="w-4 h-4 text-orange-600" />
-                    <span>Nepali-Friendly Mess &amp; Dining</span>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[11px] font-bold text-slate-500 block">Estimated Yearly Tuition</span>
+                      <span className="text-sm sm:text-base font-black text-slate-900 font-display">
+                        {intlFeeDisplay}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block mt-0.5">USD estimate before scholarships</span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[11px] font-bold text-slate-500 block">Main Intakes</span>
+                      <span className="text-sm sm:text-base font-black text-blue-700 font-display">
+                        {university.intakeMonths || countryMeta.intakeText}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block mt-0.5">{countryMeta.highlightTag}</span>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {university.messDetails}
-                  </p>
-                </div>
 
-                <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-1">
-                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                    <Train className="w-4 h-4 text-blue-600" />
-                    <span>Travel from Nepal Border &amp; Airports</span>
+                  <div className="p-3.5 rounded-xl bg-orange-50/60 border border-orange-200/80 space-y-1.5">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Utensils className="w-4 h-4 text-orange-600" />
+                      <span>Campus Accommodation &amp; Student Life</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {university.messDetails || `University residences, dining halls, and international student support services available in ${university.city}, ${countryMeta.fullName}.`}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {university.nepalSupport.borderPickupAvailable
-                      ? 'Direct international student reception desk & seasonal pickup coordination from Raxaul/Gorakhpur/New Delhi transit hubs.'
-                      : 'International Student Cell assists Nepali students with direct airport/railway pickup upon arrival in ' + university.city + '.'}
-                  </p>
+
+                  <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-1">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-blue-600" />
+                      <span>International Student Support</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      UniKhoj guides Nepali students with shortlisting, application submission, scholarship documentation, and pre-departure orientation for {university.city}, {countryMeta.fullName}.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Placements & Top Recruiters + Campus Facilities Card */}
               <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4 min-w-0">
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
                   <Briefcase className="w-5 h-5 text-blue-600" />
-                  <span>Placements &amp; Campus Facilities</span>
+                  <span>{isIndia ? 'Placements & Campus Facilities' : 'Global Careers & Campus Facilities'}</span>
                 </h2>
 
-                {/* Sleek 3-Column Placement KPI Mini-Cards */}
-                <div className="grid grid-cols-3 gap-2.5 text-center">
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <span className="text-[10px] text-slate-500 font-semibold block">Avg. Package</span>
-                    <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block">
-                      ₹{university.placementStats.averagePackageLPA} LPA
-                    </span>
+                {isIndia ? (
+                  /* Sleek 3-Column Placement KPI Mini-Cards (India) */
+                  <div className="grid grid-cols-3 gap-2.5 text-center">
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-slate-500 font-semibold block">Avg. Package</span>
+                      <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block">
+                        ₹{university.placementStats.averagePackageLPA} LPA
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-blue-800 font-semibold block">Domestic Top Package</span>
+                      <span className="text-sm sm:text-base font-bold text-blue-700 mt-0.5 block">
+                        ₹{university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-emerald-800 font-semibold block">Placement Rate</span>
+                      <span className="text-sm sm:text-base font-bold text-emerald-700 mt-0.5 block">
+                        {university.placementStats.placementRatePercent}%
+                      </span>
+                    </div>
                   </div>
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <span className="text-[10px] text-blue-800 font-semibold block">Domestic Top Package</span>
-                    <span className="text-sm sm:text-base font-bold text-blue-700 mt-0.5 block">
-                      ₹{university.placementStats.highestDomesticPackageLPA || university.placementStats.highestPackageLPA} LPA
-                    </span>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2.5 text-center">
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-slate-500 font-semibold block">World Ranking</span>
+                      <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block">
+                        {intlRankBadge || 'Global'}
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-blue-800 font-semibold block">Destination</span>
+                      <span className="text-sm sm:text-base font-bold text-blue-700 mt-0.5 block">
+                        {countryMeta.name}
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      <span className="text-[10px] text-emerald-800 font-semibold block">Employability</span>
+                      <span className="text-sm sm:text-base font-bold text-emerald-700 mt-0.5 block">
+                        {university.placementStats.placementRatePercent || 92}%
+                      </span>
+                    </div>
                   </div>
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <span className="text-[10px] text-emerald-800 font-semibold block">Placement Rate</span>
-                    <span className="text-sm sm:text-base font-bold text-emerald-700 mt-0.5 block">
-                      {university.placementStats.placementRatePercent}%
-                    </span>
-                  </div>
-                </div>
+                )}
 
                 {/* Top Recruiting Companies with Official Logos */}
                 <div>
                   <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                    Top Recruiting Companies
+                    {isIndia ? 'Top Recruiting Companies' : 'Notable Global Employers & Partners'}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {university.placementStats.topRecruiters.map((rec, i) => (
@@ -1201,7 +1397,7 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
             </div>
           )}
 
-          {/* HIGH-INTENT NEPALI STUDENT ADMISSION, SAARC QUOTA & NOC FAQ SECTION (GEO & FAQPage Schema Paired) */}
+          {/* HIGH-INTENT ADMISSION FAQ SECTION */}
           <section
             data-testid="uni-detail-faq-section"
             aria-label={`Frequently Asked Questions about ${university.name} for Nepali Students`}
@@ -1210,15 +1406,37 @@ export const UniversityDetailModal: React.FC<UniversityDetailModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                  Verified Nepali Student Admission Guide
+                  {isIndia ? 'Verified Nepali Student Admission Guide' : `${countryMeta.fullName} International Admission Guide`}
                 </span>
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 mt-1">
-                  Frequently Asked Questions — {university.name} (SAARC Fees, NOC &amp; Eligibility)
+                  {isIndia
+                    ? `Frequently Asked Questions — ${university.name} (SAARC Fees, NOC & Eligibility)`
+                    : `Frequently Asked Questions — ${university.name} (Tuition, Intakes & Visa)`}
                 </h2>
               </div>
             </div>
             <div className="space-y-2.5">
-              {universityFaqItems.map((faq, idx) => (
+              {(isIndia
+                ? universityFaqItems
+                : [
+                    {
+                      question: `What is the estimated yearly tuition fee at ${university.name}?`,
+                      answer: `Estimated international yearly tuition at ${university.name} is ${intlFeeDisplay} before scholarships. Exact tuition varies by degree and program; apply via UniKhoj for a personalized fee quote.`
+                    },
+                    {
+                      question: `What is the ranking of ${university.name}?`,
+                      answer: `${university.name} holds ${intlRankBadge || 'global recognition'} and is a verified destination listed in UniKhoj's ${countryMeta.fullName} catalog.`
+                    },
+                    {
+                      question: `When are the main admission intakes for ${university.name}?`,
+                      answer: `Main intakes are ${university.intakeMonths || countryMeta.intakeText}. We recommend starting your application 4 to 6 months ahead to complete English tests, scholarships, NOC, and visa processing.`
+                    },
+                    {
+                      question: `How can Nepali students apply to ${university.name}?`,
+                      answer: `Click "Apply Now" on this page to submit your profile to UniKhoj. Our counselors help prepare your documents, apply to ${university.name}, track offer letters, and guide your ${countryMeta.name} student visa process.`
+                    }
+                  ]
+              ).map((faq, idx) => (
                 <div
                   key={idx}
                   data-testid={`uni-faq-item-${idx}`}

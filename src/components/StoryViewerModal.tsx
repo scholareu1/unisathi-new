@@ -35,8 +35,8 @@ export interface StoryItem {
 
 export const STORIES_DATA: StoryItem[] = [
   {
-    id: 'story-adm-2026',
-    title: 'Admissions 2026',
+    id: 'story-adm-2027',
+    title: 'Admissions 2027',
     subtitle: 'Direct SAARC Quota',
     tag: 'LIVE',
     iconBg: 'from-orange-500 to-amber-500',
@@ -44,15 +44,15 @@ export const STORIES_DATA: StoryItem[] = [
     author: 'Kathmandu Central Helpdesk',
     slides: [
       {
-        title: '2026 Direct SAARC Admission Quotas',
-        highlight: 'No Indian Entrance Needed for Selected Quotas',
-        text: 'Top NAAC A++ Indian universities have opened dedicated seats for Nepali students based directly on Class 12 (NEB) & Diploma percentages.',
+        title: '2027 Direct SAARC Admission Quotas',
+        highlight: 'Direct Global Admission Quotas',
+        text: 'Top accredited Global universities have opened dedicated seats for Nepali students based on Class 12 (NEB) & Diploma percentages.',
         ctaText: 'Explore Verified Universities',
         actionTab: 'universities'
       },
       {
         title: 'Tribhuvan University (TU) Equivalence',
-        highlight: '100% TU Recognition Guaranteed',
+        highlight: 'TU Recognized Programs',
         text: 'Every institution listed on UniKhoj holds UGC & AICTE approval, ensuring effortless degree equivalence at Curriculum Development Centre (CDC), TU Kirtipur.',
         ctaText: 'Compare Universities',
         actionTab: 'compare'
@@ -90,13 +90,13 @@ export const STORIES_DATA: StoryItem[] = [
     subtitle: 'COMPEX, ICCR & SAARC',
     tag: 'SCHOLARSHIPS',
     iconBg: 'from-blue-600 to-indigo-600',
-    imageUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1000&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1000&q=80',
     author: 'Scholarship Directorate',
     slides: [
       {
         title: '50+ Verified Scholarships Directory',
         highlight: '100% Tuition & Living Allowances',
-        text: 'Access complete eligibility guidelines for Embassy of India COMPEX, ICCR Golden Jubilee, and institutional SAARC merit fee concessions up to 100%.',
+        text: 'Access complete eligibility guidelines for Global, Embassy COMPEX, ICCR Golden Jubilee, and institutional merit fee concessions up to 100%.',
         ctaText: 'View Scholarships Directory',
         actionTab: 'scholarships'
       }
@@ -105,7 +105,7 @@ export const STORIES_DATA: StoryItem[] = [
   {
     id: 'story-seniors',
     title: 'Connect with Seniors',
-    subtitle: 'Real Students in India',
+    subtitle: 'Real Students Worldwide',
     tag: 'STUDENT CONNECT',
     iconBg: 'from-purple-500 to-indigo-500',
     imageUrl: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=1000&q=80',
@@ -126,13 +126,13 @@ export const STORIES_DATA: StoryItem[] = [
     subtitle: 'Direct After 10th & 12th',
     tag: 'DIPLOMA',
     iconBg: 'from-amber-500 to-rose-500',
-    imageUrl: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=1000&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?w=1000&q=80',
     author: 'Polytechnic Board Desk',
     slides: [
       {
         title: 'Diploma, MCA & Lateral Entry Programs',
         highlight: 'Fast Track Professional Careers',
-        text: 'Affordable 3-year Polytechnic Diplomas with 100% job placements. Direct 2nd-year B.Tech lateral entry options for Diploma holders.',
+        text: 'Affordable 3-year Polytechnic Diplomas with strong job placement support. Direct 2nd-year B.Tech lateral entry options for Diploma holders.',
         ctaText: 'Browse Diploma & Degree Streams',
         actionTab: 'universities'
       }

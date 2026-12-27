@@ -23,6 +23,14 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import crypto from 'crypto';
 import { BUSINESS_CONFIG } from './src/config/business.ts';
+import { INTERNATIONAL_UNIVERSITIES } from './src/data/internationalUniversities.ts';
+import {
+  filterUniversitiesByCountry,
+  getCountryByCode,
+  normalizeCountryCode,
+  resolveUniversityCountryCode,
+  sortUniversitiesByCountryRank
+} from './src/utils/countryCatalog.ts';
 import {
   sanitizeSafeUrl,
   isLegacySeededMentorId,
@@ -30,6 +38,12 @@ import {
   applyCourseMutationToUniversities,
   type StandaloneCourseRecord
 } from './src/utils/adminControlCenter.ts';
+import {
+  sanitizeMentorAvatarUrl,
+  validateMentorImageBytes,
+  validateMentorPhotoFileMeta,
+  resolveMentorAvatarInput
+} from './src/utils/mentorAvatar.ts';
 import {
   validateLeadInput,
   isDuplicateLead,
@@ -48,6 +62,21 @@ import {
   sanitizeActivityEventType,
   type StudentActivityLogEntry
 } from './src/utils/liveCrmAnalytics.ts';
+import {
+  buildMacroAnalytics,
+  buildStudentAnalyticsProfile,
+  buildStudentDirectory,
+  buildStudentKeyFromIdentity,
+  calculateInterestScore,
+  normalizePhoneKey,
+  resolveStudentKeyForLog,
+  type AnalyticsDateRange,
+  type BehaviorActivityLog,
+  type BehaviorEventType,
+  type StudentDirectoryRow,
+  type StudentIdentityRef,
+  type StudentIntentLevel
+} from './src/utils/studentAnalytics.ts';
 import {
   sendLeadNotificationEmail,
   sendFormNotificationEmail,
@@ -80,10 +109,31 @@ import {
   type OtpChallengeRecord
 } from './src/utils/authSecurity.ts';
 import {
+  dispatchWhatsAppAlert,
+  dispatchAdminEmailAlert
+} from './src/server/adminAlertService.ts';
+import {
+  ADMIN_PAGE_SIZE,
+  DOCUMENT_STATUS_OPTIONS,
+  DOCUMENT_TYPE_OPTIONS,
+  isNotificationCurrentlyActive,
+  matchesDateFilter,
+  paginateItems,
+  sanitizeAdminRedirectUrl,
+  type AdminAlertSettings,
+  type DateFilterPreset,
+  type DocumentSubmissionRecord,
+  type DocumentSubmissionType,
+  type DocumentVerificationStatus,
+  type NotificationDeliveryLog,
+  type PlatformNotificationRecord
+} from './src/utils/adminV2.ts';
+import {
   validateFreeAdviceInput,
   sanitizePhoneForWhatsAppAndTel
 } from './src/utils/freeAdvice.ts';
 import { validatePasswordStrength } from './src/utils/authValidation.ts';
+import { validateRequiredNepalPhone } from './src/utils/phoneValidation.ts';
 import {
   processStudentMessage,
   streamStudentMessage,
@@ -99,13 +149,15 @@ import {
   getCanonicalUniversityInstitutionKey,
   mergeFeaturedWithSupabaseUniversities,
   normalizePublishStatus,
-  reconcileInitialCatalogWithDeletions
+  reconcileInitialCatalogWithDeletions,
+  resolveUniversityFeaturedFlag
 } from './src/utils/platformEnhancements.ts';
 import {
   DEFAULT_UNIMATCH_RULES,
   rankUniversitiesForUniMatch,
   clampUniMatchBudgetINR,
-  sortUniversitiesByNirfRanking
+  sortUniversitiesByNirfRanking,
+  getUniversitySearchAliases
 } from './src/utils/matching.ts';
 import { paginateAndFilterUniversities } from './src/utils/performanceOptimization.ts';
 import type {
@@ -123,6 +175,11 @@ import {
   generateScholarshipMetadata,
   generateScholarshipFaqJsonLd,
   generateCompareMetadata,
+  generateStaticPageMetadata,
+  generateBreadcrumbJsonLd,
+  generateDirectoryItemListJsonLd,
+  BREADCRUMB_JSONLD_SCRIPT_ID,
+  DIRECTORY_ITEMLIST_JSONLD_SCRIPT_ID,
   extractUniversitySlugFromPathname,
   extractScholarshipSlugFromPathname,
   findUniversityBySlugOrId,
@@ -132,8 +189,13 @@ import {
   DEFAULT_PLATFORM_ORIGIN
 } from './src/seo/universitySeo.ts';
 import { generateSitemapEntries, renderSitemapXml } from './src/seo/sitemap.ts';
-import { renderRobotsTxt, resolveLegacyRedirectUrl } from './src/seo/robots.ts';
-import { renderLlmsTxt } from './src/seo/llmsTxt.ts';
+import {
+  renderRobotsTxt,
+  resolveLegacyRedirectUrl,
+  resolveCanonicalHostRedirect,
+  normalizeCanonicalOrigin
+} from './src/seo/robots.ts';
+import { renderLlmsTxt, renderLlmsFullTxt } from './src/seo/llmsTxt.ts';
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err);
@@ -147,6 +209,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
 function createErrorCorrelationId(): string {
@@ -169,11 +232,68 @@ function sendSafeServerError(
   });
 }
 
-app.use(express.json({ limit: '15mb' }));
+// Configurable CORS middleware supporting same-origin, Vercel, Netlify, custom domains, and local dev
+const explicitAllowedOrigins = new Set(
+  [
+    process.env.ALLOWED_ORIGINS || '',
+    process.env.APP_URL || '',
+    process.env.VITE_SITE_URL || ''
+  ]
+    .join(',')
+    .split(',')
+    .map((o) => cleanEnvValue(o).replace(/\/+$/, ''))
+    .filter(Boolean)
+);
 
-// Permanent 301 Redirects for legacy URLs to canonical UniKhoj routes
+const isAllowedCorsOrigin = (origin?: string): boolean => {
+  if (!origin) return true;
+  const cleaned = origin.replace(/\/+$/, '');
+  if (explicitAllowedOrigins.has(cleaned)) return true;
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    if (host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) return true;
+  } catch {
+    return false;
+  }
+  return false;
+};
+
+app.use((req, res, next) => {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Requested-With, X-Admin-Token, X-Session-Token'
+    );
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
+
+const defaultJsonParser = express.json({ limit: '15mb' });
+app.use((req, res, next) => {
+  if (req.path === '/api/admin/student-stories/upload') return next();
+  return defaultJsonParser(req, res, next);
+});
+
+// Permanent 301 Redirects: unify www.unikhoj.com / http://unikhoj.com -> https://unikhoj.com, plus legacy URLs
 app.use((req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD') {
+    const rawHost = req.headers['x-forwarded-host'] || req.headers.host;
+    const rawProto = req.headers['x-forwarded-proto'] || req.protocol;
+    const hostRedirect = resolveCanonicalHostRedirect(rawHost, rawProto, req.originalUrl);
+    if (hostRedirect) {
+      return res.redirect(301, hostRedirect);
+    }
+
     const redirectTarget = resolveLegacyRedirectUrl(req.path);
     if (redirectTarget && redirectTarget !== req.path) {
       const qsIndex = req.originalUrl.indexOf('?');
@@ -207,8 +327,10 @@ const LIVE_SUPABASE_URL = SUPABASE_SERVER_CONFIG.url;
 const LIVE_SUPABASE_SERVICE_ROLE_KEY = SUPABASE_SERVER_CONFIG.serviceRoleKey;
 const LIVE_SUPABASE_KEY = SUPABASE_SERVER_CONFIG.key;
 
-const SUPABASE_UNIVERSITY_COLUMNS =
+const SUPABASE_UNIVERSITY_COLUMNS_LEGACY =
   'id,name,location,country,ranking,tuition_fee,scholarship_info,courses,highlights,logo_url';
+const SUPABASE_UNIVERSITY_COLUMNS =
+  'id,name,location,country,country_code,country_name,ranking,ranking_type,ranking_value,currency,yearly_fee_min,yearly_fee_max,yearly_fee_display,tuition_fee,scholarship_info,courses,highlights,logo_url,status,is_featured';
 
 let cachedSupabaseUniversities: any[] | null = null;
 let cachedHydratedCatalog: University[] | null = null;
@@ -248,16 +370,30 @@ async function triggerSupabaseUniversitiesFetch(): Promise<any[]> {
 
   inflightSupabaseFetchPromise = (async () => {
     try {
-      const endpoint = `${LIVE_SUPABASE_URL.replace(/\/$/, '')}/rest/v1/universities?select=${SUPABASE_UNIVERSITY_COLUMNS}`;
-      const response = await fetch(endpoint, {
+      let endpoint = `${LIVE_SUPABASE_URL.replace(/\/$/, '')}/rest/v1/universities?select=${SUPABASE_UNIVERSITY_COLUMNS}`;
+      let response = await fetch(endpoint, {
         method: 'GET',
         signal: controller.signal,
         headers: buildSupabaseRestHeaders(LIVE_SUPABASE_KEY, {
           Range: '0-1999',
           Accept: 'application/json',
-          'User-Agent': 'UniKhoj-Backend/2026'
+          'User-Agent': 'UniKhoj-Backend/2027'
         })
       });
+
+      // Fallback cleanly to legacy column set if SQL migration hasn't been executed yet
+      if (response.status === 400) {
+        endpoint = `${LIVE_SUPABASE_URL.replace(/\/$/, '')}/rest/v1/universities?select=${SUPABASE_UNIVERSITY_COLUMNS_LEGACY}`;
+        response = await fetch(endpoint, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: buildSupabaseRestHeaders(LIVE_SUPABASE_KEY, {
+            Range: '0-1999',
+            Accept: 'application/json',
+            'User-Agent': 'UniKhoj-Backend/2027'
+          })
+        });
+      }
 
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
@@ -292,20 +428,21 @@ async function getHydratedUniversityCatalog(): Promise<University[]> {
       : {};
   const hasOverrides = Object.keys(overrides).length > 0;
 
+  const combinedSeed = [...INITIAL_UNIVERSITIES, ...INTERNATIONAL_UNIVERSITIES];
   const customFeatured: University[] =
     savedUnis.length > 0
       ? reconcileInitialCatalogWithDeletions(
           savedUnis.filter(
             (u: University) =>
-              u.dataSource !== 'Supabase Live Directory (2026)' ||
+              u.dataSource !== 'Supabase Live Directory (2027)' ||
               Boolean(u.isFeatured) ||
               Boolean(u.updatedBy) ||
               normalizePublishStatus(u.publishStatus) !== 'published'
           ),
-          INITIAL_UNIVERSITIES,
+          combinedSeed,
           deletedIds
         )
-      : INITIAL_UNIVERSITIES;
+      : combinedSeed;
 
   if (
     cachedHydratedCatalog &&
@@ -321,17 +458,16 @@ async function getHydratedUniversityCatalog(): Promise<University[]> {
     const normName = `name:${(u.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     const canon = `canon:${getCanonicalUniversityInstitutionKey(u.name || '', u.shortName)}`;
     const ov = overrides[u.id] || overrides[normName] || overrides[canon];
-    const isFeat =
-      ov !== undefined
-        ? Boolean(ov.isFeatured)
-        : hasOverrides
-        ? Boolean((u as any).is_featured === true)
-        : Boolean(
-            (u as any).is_featured === true ||
-              (u.isFeatured === true && Boolean(u.updatedBy || u.featuredAt))
-          );
+    const isFeat = resolveUniversityFeaturedFlag(u as any, ov);
+    const computedAliases = getUniversitySearchAliases(u);
     return {
       ...u,
+      aliases: Array.isArray(u.aliases) && u.aliases.length > 0
+        ? Array.from(new Set([...u.aliases, ...computedAliases]))
+        : computedAliases,
+      shortNames: Array.isArray(u.shortNames) && u.shortNames.length > 0
+        ? u.shortNames
+        : computedAliases.filter((a) => a.length >= 2 && a.length <= 16).slice(0, 6),
       isFeatured: isFeat,
       featuredPriority: isFeat ? (ov?.featuredPriority ?? u.featuredPriority ?? 0) : undefined,
       featuredAt: isFeat ? (ov?.featuredAt ?? u.featuredAt) : undefined,
@@ -394,9 +530,25 @@ fetchAllUniversitiesFromSupabaseRest().catch((err) => {
 });
 
 app.get('/api/supabase/universities', async (req, res) => {
+  const countryParam = String(req.query.country_code || req.query.country || '').trim();
+  const targetCountry = countryParam ? normalizeCountryCode(countryParam) : null;
   try {
     const rows = await fetchAllUniversitiesFromSupabaseRest();
-    const etag = `W/"supa-uni-${rows.length}-${Math.floor(cachedSupabaseUniversitiesTime / 60000)}"`;
+    let mergedList: any[] = rows;
+    if (targetCountry && targetCountry !== 'IN') {
+      const dbIntl = rows.filter(
+        (r: any) => normalizeCountryCode(r?.country_code || r?.country_name || r?.country) === targetCountry
+      );
+      const seedIntl = INTERNATIONAL_UNIVERSITIES.filter((u) => u.countryCode === targetCountry);
+      const seenIds = new Set(dbIntl.map((r: any) => String(r?.id || '')));
+      mergedList = [...dbIntl, ...seedIntl.filter((u) => !seenIds.has(u.id))];
+    } else if (targetCountry === 'IN') {
+      mergedList = rows.filter(
+        (r: any) => normalizeCountryCode(r?.country_code || r?.country_name || r?.country) === 'IN'
+      );
+    }
+
+    const etag = `W/"supa-uni-${targetCountry || 'ALL'}-${mergedList.length}-${Math.floor(cachedSupabaseUniversitiesTime / 60000)}"`;
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400');
     res.setHeader('ETag', etag);
 
@@ -406,18 +558,29 @@ app.get('/api/supabase/universities', async (req, res) => {
 
     res.json({
       success: true,
-      count: rows.length,
+      count: mergedList.length,
+      country_code: targetCountry || 'ALL',
       cachedAt: cachedSupabaseUniversitiesTime ? new Date(cachedSupabaseUniversitiesTime).toISOString() : null,
-      universities: rows
+      universities: mergedList
     });
   } catch (err: any) {
     const correlationId = createErrorCorrelationId();
     console.warn(`[${correlationId}] [/api/supabase/universities] Error:`, err?.message || err);
+    const fallbackRows = cachedSupabaseUniversities || [];
+    const fallbackList =
+      targetCountry && targetCountry !== 'IN'
+        ? INTERNATIONAL_UNIVERSITIES.filter((u) => u.countryCode === targetCountry)
+        : targetCountry === 'IN'
+        ? fallbackRows.filter(
+            (r: any) => normalizeCountryCode(r?.country_code || r?.country_name || r?.country) === 'IN'
+          )
+        : [...fallbackRows, ...INTERNATIONAL_UNIVERSITIES];
     res.status(200).json({
-      success: false,
-      count: cachedSupabaseUniversities?.length || 0,
-      universities: cachedSupabaseUniversities || [],
-      error: 'Unable to reach university directory service.',
+      success: fallbackList.length > 0,
+      count: fallbackList.length,
+      country_code: targetCountry || 'ALL',
+      universities: fallbackList,
+      error: fallbackList.length > 0 ? undefined : 'Unable to reach university directory service.',
       correlationId
     });
   }
@@ -429,7 +592,13 @@ app.get('/api/supabase/universities', async (req, res) => {
  */
 app.get('/api/universities/paginated', async (req, res) => {
   try {
-    const catalog = await getHydratedUniversityCatalog();
+    const fullCatalog = await getHydratedUniversityCatalog();
+    const countryParam = String(req.query.country_code || req.query.country || '').trim();
+    const targetCountry = countryParam && countryParam.toLowerCase() !== 'all' ? normalizeCountryCode(countryParam) : null;
+    const catalog = targetCountry
+      ? sortUniversitiesByCountryRank(filterUniversitiesByCountry(fullCatalog, targetCountry), targetCountry)
+      : fullCatalog;
+
     const page = Number(req.query.page) || 1;
     const limit = Math.min(20, Math.max(10, Number(req.query.limit) || 15));
     const search = String(req.query.search || '').trim();
@@ -439,6 +608,7 @@ app.get('/api/universities/paginated', async (req, res) => {
     const type = String(req.query.type || 'All');
     const maxBudgetINR = req.query.maxBudgetINR ? Number(req.query.maxBudgetINR) : undefined;
     const hasNepaliCommunity = req.query.hasNepaliCommunity === 'true' || req.query.hasNepaliCommunity === '1';
+    const featured = req.query.featured === 'true' || req.query.featured === '1';
     const sortBy = String(req.query.sortBy || 'ranking');
 
     const result = paginateAndFilterUniversities(catalog, {
@@ -451,10 +621,11 @@ app.get('/api/universities/paginated', async (req, res) => {
       type,
       maxBudgetINR,
       hasNepaliCommunity,
+      featured,
       sortBy
     });
 
-    const etag = `W/"uni-page-${result.page}-${result.limit}-${result.total}-${sortBy}-${search.slice(0, 16)}"`;
+    const etag = `W/"uni-page-${targetCountry || 'ALL'}-${result.page}-${result.limit}-${result.total}-${sortBy}-${search.slice(0, 16)}"`;
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400');
     res.setHeader('ETag', etag);
 
@@ -578,7 +749,7 @@ app.post('/api/supabase/table/:table', async (req, res) => {
       headers: buildSupabaseRestHeaders(LIVE_SUPABASE_KEY, {
         'Content-Type': 'application/json',
         Prefer: 'return=representation',
-        'User-Agent': 'UniKhoj-Backend/2026'
+        'User-Agent': 'UniKhoj-Backend/2027'
       }),
       body: JSON.stringify(validatedPayload)
     });
@@ -622,7 +793,7 @@ if (fs.existsSync(DB_FILE)) {
 
 const INITIAL_SAMPLE_LEADS: any[] = [
   {
-    id: 'LEAD-2026-1042',
+    id: 'LEAD-2027-1042',
     timestamp: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
     studentName: 'Aarav Subedi',
     email: 'aarav.subedi@gmail.com',
@@ -637,7 +808,7 @@ const INITIAL_SAMPLE_LEADS: any[] = [
       marksPercentage: 82.5,
       stream: 'Engineering & Tech'
     },
-    message: 'Seeking direct SAARC international quota admission and hostel reservation for 2026 batch.',
+    message: 'Seeking direct SAARC international quota admission and hostel reservation for 2027 batch.',
     sourcePage: 'University Detail Modal',
     consentStatus: true,
     assignedStaff: 'Birgunj Head Office (Rakesh Patel)',
@@ -647,13 +818,13 @@ const INITIAL_SAMPLE_LEADS: any[] = [
     emailNotification: {
       status: 'Sent',
       recipient: BUSINESS_CONFIG.leadNotificationEmail,
-      subject: 'New UniKhoj Student Lead — LEAD-2026-1042 — University Admission',
+      subject: 'New UniKhoj Student Lead — LEAD-2027-1042 — University Admission',
       sentAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
       attempts: 1
     }
   },
   {
-    id: 'LEAD-2026-1038',
+    id: 'LEAD-2027-1038',
     timestamp: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
     studentName: 'Priya Khatiwada',
     email: 'priya.khat@gmail.com',
@@ -668,7 +839,7 @@ const INITIAL_SAMPLE_LEADS: any[] = [
       marksPercentage: 78.0,
       stream: 'Medicine & Health'
     },
-    message: 'Need urgent guidance on Embassy of India COMPEX 2026 physical form submission and eligibility.',
+    message: 'Need urgent guidance on Embassy of India COMPEX 2027 physical form submission and eligibility.',
     sourcePage: 'Scholarship Directory',
     consentStatus: true,
     assignedStaff: 'Kathmandu Desk (Bipin Sharma)',
@@ -678,13 +849,13 @@ const INITIAL_SAMPLE_LEADS: any[] = [
     emailNotification: {
       status: 'Sent',
       recipient: BUSINESS_CONFIG.leadNotificationEmail,
-      subject: 'New UniKhoj Student Lead — LEAD-2026-1038 — COMPEX Quota',
+      subject: 'New UniKhoj Student Lead — LEAD-2027-1038 — COMPEX Quota',
       sentAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
       attempts: 1
     }
   },
   {
-    id: 'LEAD-2026-1025',
+    id: 'LEAD-2027-1025',
     timestamp: new Date(Date.now() - 8 * 3600 * 1000).toISOString(),
     studentName: 'Bibek Shah',
     email: 'bibek.shah@hotmail.com',
@@ -709,13 +880,13 @@ const INITIAL_SAMPLE_LEADS: any[] = [
     emailNotification: {
       status: 'Sent',
       recipient: BUSINESS_CONFIG.leadNotificationEmail,
-      subject: 'New UniKhoj Student Lead — LEAD-2026-1025 — 50+ Scholarships Pack',
+      subject: 'New UniKhoj Student Lead — LEAD-2027-1025 — 50+ Scholarships Pack',
       sentAt: new Date(Date.now() - 8 * 3600 * 1000).toISOString(),
       attempts: 1
     }
   },
   {
-    id: 'LEAD-2026-1011',
+    id: 'LEAD-2027-1011',
     timestamp: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
     studentName: 'Sunil Chaudhary',
     email: 'sunil.c@gmail.com',
@@ -740,7 +911,7 @@ const INITIAL_SAMPLE_LEADS: any[] = [
     emailNotification: {
       status: 'Sent',
       recipient: BUSINESS_CONFIG.leadNotificationEmail,
-      subject: 'New UniKhoj Student Lead — LEAD-2026-1011 — UniMatch Profile Guidance',
+      subject: 'New UniKhoj Student Lead — LEAD-2027-1011 — UniMatch Profile Guidance',
       sentAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
       attempts: 1
     }
@@ -749,8 +920,8 @@ const INITIAL_SAMPLE_LEADS: any[] = [
 
 const INITIAL_SAMPLE_ADMISSIONS: any[] = [
   {
-    id: 'ADM-2026-081',
-    leadId: 'LEAD-2026-1042',
+    id: 'ADM-2027-081',
+    leadId: 'LEAD-2027-1042',
     studentName: 'Aarav Subedi',
     studentEmail: 'aarav.subedi@gmail.com',
     studentPhone: '+977 9801234567',
@@ -759,26 +930,26 @@ const INITIAL_SAMPLE_ADMISSIONS: any[] = [
     selectedUniversityName: 'Chandigarh University',
     selectedCourseId: 'cu-btech-cse',
     selectedCourseName: 'B.Tech Computer Science & Engineering',
-    intake: 'Autumn 2026',
+    intake: 'Autumn 2027',
     currentQualification: 'NEB +2 Science (PCM)',
     marksPercentage: 82.5,
     status: 'Documents Under Review',
     counselorNotes: 'High academic profile. +2 NEB transcripts submitted. Waiting for migration certificate.',
     assignedStaff: 'Birgunj Head Office (Rakesh Patel)',
     documents: [
-      { id: 'doc-1', name: 'Class 10 / SEE Marksheet', required: true, status: 'Verified', fileName: 'SEE_Marksheet_Aarav.pdf', fileSize: '1.2 MB', uploadedAt: '2026-03-01' },
-      { id: 'doc-2', name: 'Class 12 / NEB Transcript', required: true, status: 'Verified', fileName: 'NEB_PlusTwo_Transcript.pdf', fileSize: '2.4 MB', uploadedAt: '2026-03-02' },
-      { id: 'doc-3', name: 'Migration Certificate', required: true, status: 'Needs Reupload', fileName: 'Migration_Scan_Blurry.pdf', fileSize: '850 KB', uploadedAt: '2026-03-02' },
-      { id: 'doc-4', name: 'Character Certificate', required: true, status: 'Verified', fileName: 'Character_Cert.pdf', fileSize: '650 KB', uploadedAt: '2026-03-01' },
-      { id: 'doc-5', name: 'Nepali Citizenship Certificate', required: true, status: 'Verified', fileName: 'Citizenship_Card.pdf', fileSize: '1.8 MB', uploadedAt: '2026-03-01' }
+      { id: 'doc-1', name: 'Class 10 / SEE Marksheet', required: true, status: 'Verified', fileName: 'SEE_Marksheet_Aarav.pdf', fileSize: '1.2 MB', uploadedAt: '2027-03-01' },
+      { id: 'doc-2', name: 'Class 12 / NEB Transcript', required: true, status: 'Verified', fileName: 'NEB_PlusTwo_Transcript.pdf', fileSize: '2.4 MB', uploadedAt: '2027-03-02' },
+      { id: 'doc-3', name: 'Migration Certificate', required: true, status: 'Needs Reupload', fileName: 'Migration_Scan_Blurry.pdf', fileSize: '850 KB', uploadedAt: '2027-03-02' },
+      { id: 'doc-4', name: 'Character Certificate', required: true, status: 'Verified', fileName: 'Character_Cert.pdf', fileSize: '650 KB', uploadedAt: '2027-03-01' },
+      { id: 'doc-5', name: 'Nepali Citizenship Certificate', required: true, status: 'Verified', fileName: 'Citizenship_Card.pdf', fileSize: '1.8 MB', uploadedAt: '2027-03-01' }
     ],
     missingDocumentsCount: 1,
     createdAt: new Date(Date.now() - 3 * 86400 * 1000).toISOString(),
     updatedAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString()
   },
   {
-    id: 'ADM-2026-079',
-    leadId: 'LEAD-2026-1038',
+    id: 'ADM-2027-079',
+    leadId: 'LEAD-2027-1038',
     studentName: 'Priya Sharma',
     studentEmail: 'priya.sharma2005@gmail.com',
     studentPhone: '+977 9812345678',
@@ -787,18 +958,18 @@ const INITIAL_SAMPLE_ADMISSIONS: any[] = [
     selectedUniversityName: 'Vellore Institute of Technology (VIT)',
     selectedCourseId: 'vit-btech-cse',
     selectedCourseName: 'B.Tech Biotechnology / CSE',
-    intake: 'Autumn 2026',
+    intake: 'Autumn 2027',
     currentQualification: 'NEB +2 Science (Bio/Math)',
     marksPercentage: 88.4,
     status: 'Provisional Offer Received',
     counselorNotes: 'Candidate cleared COMPEX mock test. Provisional offer letter received under international quota.',
     assignedStaff: 'Kathmandu Desk (Sunita Rai)',
     documents: [
-      { id: 'doc-1', name: 'Class 10 / SEE Marksheet', required: true, status: 'Verified', fileName: 'Priya_SEE.pdf', fileSize: '1.4 MB', uploadedAt: '2026-02-20' },
-      { id: 'doc-2', name: 'Class 12 / NEB Transcript', required: true, status: 'Verified', fileName: 'Priya_NEB_Transcript.pdf', fileSize: '2.1 MB', uploadedAt: '2026-02-20' },
-      { id: 'doc-3', name: 'Migration Certificate', required: true, status: 'Verified', fileName: 'Priya_Migration.pdf', fileSize: '980 KB', uploadedAt: '2026-02-21' },
-      { id: 'doc-4', name: 'Character Certificate', required: true, status: 'Verified', fileName: 'Priya_Character.pdf', fileSize: '720 KB', uploadedAt: '2026-02-20' },
-      { id: 'doc-5', name: 'Nepali Citizenship Certificate', required: true, status: 'Verified', fileName: 'Priya_Citizenship.pdf', fileSize: '1.5 MB', uploadedAt: '2026-02-20' }
+      { id: 'doc-1', name: 'Class 10 / SEE Marksheet', required: true, status: 'Verified', fileName: 'Priya_SEE.pdf', fileSize: '1.4 MB', uploadedAt: '2027-02-20' },
+      { id: 'doc-2', name: 'Class 12 / NEB Transcript', required: true, status: 'Verified', fileName: 'Priya_NEB_Transcript.pdf', fileSize: '2.1 MB', uploadedAt: '2027-02-20' },
+      { id: 'doc-3', name: 'Migration Certificate', required: true, status: 'Verified', fileName: 'Priya_Migration.pdf', fileSize: '980 KB', uploadedAt: '2027-02-21' },
+      { id: 'doc-4', name: 'Character Certificate', required: true, status: 'Verified', fileName: 'Priya_Character.pdf', fileSize: '720 KB', uploadedAt: '2027-02-20' },
+      { id: 'doc-5', name: 'Nepali Citizenship Certificate', required: true, status: 'Verified', fileName: 'Priya_Citizenship.pdf', fileSize: '1.5 MB', uploadedAt: '2027-02-20' }
     ],
     missingDocumentsCount: 0,
     createdAt: new Date(Date.now() - 7 * 86400 * 1000).toISOString(),
@@ -829,6 +1000,25 @@ function getDb(): any {
       if (!Array.isArray(data.studentSessions)) { data.studentSessions = []; mutated = true; }
       if (!Array.isArray(data.freeAdviceTickets)) { data.freeAdviceTickets = []; mutated = true; }
       if (!Array.isArray(data.activityEvents)) { data.activityEvents = []; mutated = true; }
+      if (!Array.isArray(data.studentActivityLogs)) { data.studentActivityLogs = []; mutated = true; }
+      if (!Array.isArray(data.documentSubmissions)) { data.documentSubmissions = []; mutated = true; }
+      if (!Array.isArray(data.platformNotifications)) { data.platformNotifications = []; mutated = true; }
+      if (!Array.isArray(data.notificationLogs)) { data.notificationLogs = []; mutated = true; }
+      // Strict Zero-Default Rule for Live Notifications: strip any legacy hardcoded notif-1..notif-4 rows
+      if (Array.isArray(data.notifications) && data.notifications.length > 0) {
+        const legacyIds = new Set(['notif-1', 'notif-2', 'notif-3', 'notif-4']);
+        const filteredNotifs = data.notifications.filter(
+          (n: any) => n && typeof n === 'object' && !legacyIds.has(String(n.id || ''))
+        );
+        if (filteredNotifs.length !== data.notifications.length) {
+          data.notifications = filteredNotifs;
+          mutated = true;
+        }
+      }
+      if (!data.adminSettings || typeof data.adminSettings !== 'object') {
+        data.adminSettings = createDefaultAdminSettings();
+        mutated = true;
+      }
       // Strict Zero-Default Rule for Mentors: default [] and strip any legacy mentor-1..12 IDs
       const rawMentors = Array.isArray(data.mentors) ? data.mentors : [];
       const cleanedMentors = rawMentors.filter(
@@ -866,6 +1056,7 @@ function getDb(): any {
     courses: [],
     mentors: [],
     activityEvents: [],
+    studentActivityLogs: [],
     freeAdviceTickets: [],
     studentSessions: [],
     customUniversities: [],
@@ -880,7 +1071,11 @@ function getDb(): any {
         actor: 'System Boot'
       }
     ],
-    adminSessions: []
+    adminSessions: [],
+    documentSubmissions: [],
+    platformNotifications: [],
+    notificationLogs: [],
+    adminSettings: createDefaultAdminSettings()
   };
   saveDb(initial);
   return initial;
@@ -950,34 +1145,180 @@ function issueOwnerSession(db: any, actorName = 'UniKhoj Owner', email = 'owner@
   };
 }
 
-// Strict brute-force rate limiter for admin login (5 failed attempts / 15 min per IP)
-const adminLoginFailures = new Map<string, { count: number; resetAt: number }>();
-function checkAdminLoginAllowed(ip: string): boolean {
+// Strict brute-force rate limiter for admin login (5 failed attempts -> 60s cooldown per IP)
+const adminLoginFailures = new Map<string, { count: number; lockUntil: number; resetAt: number }>();
+const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
+const ADMIN_LOGIN_COOLDOWN_MS = 60 * 1000;
+
+function checkAdminLoginAllowed(ip: string): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
   const rec = adminLoginFailures.get(ip);
-  if (!rec || now > rec.resetAt) return true;
-  return rec.count < 5;
+  if (!rec) return { allowed: true, retryAfterSeconds: 0 };
+  if (rec.lockUntil && now < rec.lockUntil) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((rec.lockUntil - now) / 1000)) };
+  }
+  if (now > rec.resetAt) {
+    adminLoginFailures.delete(ip);
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
 }
-function recordAdminLoginFailure(ip: string): void {
+
+function recordAdminLoginFailure(ip: string): { locked: boolean; retryAfterSeconds: number; attemptsLeft: number } {
   const now = Date.now();
-  const rec = adminLoginFailures.get(ip);
-  if (!rec || now > rec.resetAt) {
-    adminLoginFailures.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
-  } else {
-    rec.count += 1;
+  const existing = adminLoginFailures.get(ip);
+  if (!existing || now > existing.resetAt) {
+    adminLoginFailures.set(ip, { count: 1, lockUntil: 0, resetAt: now + 15 * 60 * 1000 });
+    return { locked: false, retryAfterSeconds: 0, attemptsLeft: ADMIN_LOGIN_MAX_ATTEMPTS - 1 };
+  }
+  const nextCount = existing.count + 1;
+  if (nextCount >= ADMIN_LOGIN_MAX_ATTEMPTS) {
+    existing.count = 0;
+    existing.lockUntil = now + ADMIN_LOGIN_COOLDOWN_MS;
+    existing.resetAt = now + 15 * 60 * 1000;
+    return { locked: true, retryAfterSeconds: Math.ceil(ADMIN_LOGIN_COOLDOWN_MS / 1000), attemptsLeft: 0 };
+  }
+  existing.count = nextCount;
+  return { locked: false, retryAfterSeconds: 0, attemptsLeft: ADMIN_LOGIN_MAX_ATTEMPTS - nextCount };
+}
+
+function createDefaultAdminSettings(): AdminAlertSettings {
+  return {
+    admin_whatsapp_number: cleanEnvValue(process.env.ADMIN_WHATSAPP_NUMBER) || '',
+    admin_email: cleanEnvValue(process.env.ADMIN_EMAIL).split(',')[0]?.trim() || BUSINESS_CONFIG.leadNotificationEmail || '',
+    alerts_enabled: true,
+    whatsapp_alerts_enabled: true,
+    email_alerts_enabled: true,
+    student_email_alerts_enabled: true,
+    whatsapp_provider:
+      (cleanEnvValue(process.env.WHATSAPP_PROVIDER) as 'meta' | 'twilio' | 'callmebot') || 'meta',
+    compare_featured_pairs: [
+      {
+        id: 'pair-vit-srm',
+        label: 'VIT Vellore vs SRM KTR',
+        leftUniversityId: 'vit-vellore',
+        rightUniversityId: 'srm-chennai',
+        isFeatured: true
+      },
+      {
+        id: 'pair-lpu-cu',
+        label: 'LPU Punjab vs Chandigarh University',
+        leftUniversityId: 'lpu-punjab',
+        rightUniversityId: 'chandigarh-university',
+        isFeatured: true
+      }
+    ],
+    compare_attributes: [
+      { id: 'attr-tuition', key: 'tuitionFee', label: 'Annual Tuition Fee (INR/NPR)', enabled: true, weight: 10 },
+      { id: 'attr-saarc', key: 'saarcWaiver', label: 'SAARC Scholarship Waiver', enabled: true, weight: 9 },
+      { id: 'attr-naac', key: 'naacGrade', label: 'NAAC Accreditation & Ranking', enabled: true, weight: 8 },
+      { id: 'attr-tu', key: 'tuEquivalency', label: 'TU CDC Equivalency', enabled: true, weight: 9 },
+      { id: 'attr-placement', key: 'placementAvg', label: 'Average Placement Package', enabled: true, weight: 8 },
+      { id: 'attr-hostel', key: 'hostelMess', label: 'Hostel & Nepali Mess Options', enabled: true, weight: 7 }
+    ],
+    updated_at: new Date().toISOString()
+  };
+}
+
+function escapeAlertHtml(input: unknown): string {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function verifyScryptSecret(plain: string, saltHex: string, hashHex: string): boolean {
+  try {
+    const derived = crypto.scryptSync(plain, Buffer.from(saltHex, 'hex'), 64);
+    const expected = Buffer.from(hashHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
   }
 }
 
-// In-memory sliding rate limiter per IP address
+function hashScryptSecret(plain: string): { salt: string; hash: string } {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(plain, Buffer.from(salt, 'hex'), 64).toString('hex');
+  return { salt, hash };
+}
+
+function getAuthenticatedAdminSession(req: express.Request): {
+  token: string;
+  user: { name: string; email: string; role: string; office: string };
+} | null {
+  const activeToken = extractSessionToken(req, ADMIN_SESSION_COOKIE, ['x-admin-token']);
+  if (!activeToken) return null;
+  const tokenHash = hashSessionToken(activeToken);
+  const memSession = activeOwnerTokens.get(tokenHash);
+  if (memSession && memSession.expiresAt > Date.now()) {
+    return {
+      token: activeToken,
+      user: {
+        name: memSession.name,
+        email: memSession.email,
+        role: memSession.role,
+        office: BUSINESS_CONFIG.office
+      }
+    };
+  }
+  const db = getDb();
+  const matched = Array.isArray(db?.adminSessions)
+    ? db.adminSessions.find((s: any) => s?.tokenHash === tokenHash && new Date(s.expiresAt).getTime() > Date.now())
+    : null;
+  if (matched) {
+    activeOwnerTokens.set(tokenHash, {
+      role: matched.user?.role || 'owner',
+      name: matched.user?.name || 'UniKhoj Admin',
+      email: matched.user?.email || 'admin@unikhoj.com',
+      expiresAt: new Date(matched.expiresAt).getTime()
+    });
+    return {
+      token: activeToken,
+      user: {
+        name: matched.user?.name || 'UniKhoj Admin',
+        email: matched.user?.email || 'admin@unikhoj.com',
+        role: matched.user?.role || 'owner',
+        office: matched.user?.office || BUSINESS_CONFIG.office
+      }
+    };
+  }
+  return null;
+}
+
+function appendNotificationLog(db: any, entry: Omit<NotificationDeliveryLog, 'id' | 'created_at'>): NotificationDeliveryLog {
+  if (!Array.isArray(db.notificationLogs)) db.notificationLogs = [];
+  const log: NotificationDeliveryLog = {
+    id: `nlog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    ...entry,
+    created_at: new Date().toISOString()
+  };
+  db.notificationLogs.unshift(log);
+  if (db.notificationLogs.length > 500) {
+    db.notificationLogs = db.notificationLogs.slice(0, 500);
+  }
+  return log;
+}
+
+// In-memory sliding rate limiter per IP address (bounded & proxy-aware)
 const ipRateLimit = new Map<string, { count: number; resetAt: number }>();
+const PUBLIC_RATE_LIMIT_MAX = 45;
+const PUBLIC_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
+  if (ipRateLimit.size > 2000) {
+    for (const [k, v] of ipRateLimit.entries()) {
+      if (now > v.resetAt) ipRateLimit.delete(k);
+    }
+  }
   const record = ipRateLimit.get(ip);
   if (!record || now > record.resetAt) {
-    ipRateLimit.set(ip, { count: 1, resetAt: now + 10 * 60 * 1000 }); // 10 minutes window
+    ipRateLimit.set(ip, { count: 1, resetAt: now + PUBLIC_RATE_LIMIT_WINDOW_MS });
     return true;
   }
-  if (record.count >= 15) {
+  if (record.count >= PUBLIC_RATE_LIMIT_MAX) {
     return false;
   }
   record.count++;
@@ -1106,15 +1447,46 @@ app.get('/api/admin/overview', verifyAdminAuth, async (_req, res) => {
       (a: any) => a && a.status !== 'Admission Confirmed' && a.status !== 'Rejected'
     ).length;
 
-    const stats = computeAdminOverviewStats({
-      registeredStudentsCount: Array.isArray(db.users) ? db.users.length : 0,
-      leadsCount: Array.isArray(db.leads) ? db.leads.length : 0,
-      pendingAdmissionsCount,
-      universities: allUnis,
-      scholarships: allSchs,
-      mentors,
-      standaloneCourses: courses
-    });
+    const pendingDocumentVerifications = (Array.isArray(db.documentSubmissions) ? db.documentSubmissions : []).filter(
+      (d: any) => d && (d.status === 'Pending Review' || d.status === 'Needs Re-upload')
+    ).length;
+
+    const nowMs = Date.now();
+    const storiesArr = ensureStoriesCollection(db);
+    const activeStoriesCount = storiesArr.filter((s: any) => s && s.isActive !== false).length;
+    const activeNotificationsCount = (Array.isArray(db.platformNotifications) ? db.platformNotifications : []).filter(
+      (n: any) => n && isNotificationCurrentlyActive(n, true, nowMs)
+    ).length;
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfTodayMs = startOfToday.getTime();
+    const todaysQueriesCount =
+      (Array.isArray(db.leads) ? db.leads : []).filter((l: any) => {
+        const ts = new Date(l?.createdAt || l?.timestamp || 0).getTime();
+        return Number.isFinite(ts) && ts >= startOfTodayMs;
+      }).length +
+      (Array.isArray(db.applications) ? db.applications : []).filter((a: any) => {
+        const ts = new Date(a?.createdAt || a?.submittedAt || 0).getTime();
+        return Number.isFinite(ts) && ts >= startOfTodayMs;
+      }).length;
+
+    const stats = {
+      ...computeAdminOverviewStats({
+        registeredStudentsCount: Array.isArray(db.users) ? db.users.length : 0,
+        leadsCount: Array.isArray(db.leads) ? db.leads.length : 0,
+        pendingAdmissionsCount,
+        universities: allUnis,
+        scholarships: allSchs,
+        mentors,
+        standaloneCourses: courses
+      }),
+      pendingDocumentVerifications,
+      activeStoriesCount,
+      activeNotificationsCount,
+      activeAnnouncementsCount: activeStoriesCount + activeNotificationsCount,
+      todaysQueriesCount
+    };
 
     return res.json({
       success: true,
@@ -1270,7 +1642,7 @@ app.post(['/api/leads', '/api/leads/submit'], async (req, res) => {
   }
 
   // 4. Generate Unique Lead ID
-  const leadId = `LEAD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const leadId = `LEAD-2027-${Math.floor(1000 + Math.random() * 9000)}`;
   const now = new Date().toISOString();
 
   // 5. Default Staff Assignment based on office/city
@@ -1372,6 +1744,52 @@ app.post(['/api/leads', '/api/leads/submit'], async (req, res) => {
   if (db.activityEvents.length > 2000) {
     db.activityEvents = db.activityEvents.slice(0, 2000);
   }
+  const leadAnalyticsSid = sanitizeAnalyticsSessionId(
+    leadSid || String(req.headers['x-analytics-session-id'] || '')
+  );
+  if (leadAnalyticsSid || leadPhone10 || normLeadEmail) {
+    stitchSessionInDb(db, {
+      sessionId: leadAnalyticsSid || undefined,
+      leadId: newLead.id,
+      name: newLead.name || undefined,
+      email: normLeadEmail || undefined,
+      phone: newLead.phone || undefined
+    });
+    void callStitchStudentSessionRpc({
+      sessionId: leadAnalyticsSid || undefined,
+      leadId: newLead.id,
+      name: newLead.name || undefined,
+      email: normLeadEmail || undefined,
+      phone: newLead.phone || undefined
+    });
+  }
+
+  // Record exact-schema 'lead_submit' event in studentActivityLogs + Supabase mirror
+  if (!Array.isArray(db.studentActivityLogs)) db.studentActivityLogs = [];
+  const leadSubmitEvent: BehaviorActivityLog = {
+    id: `bal-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+    session_id: leadAnalyticsSid || `lead-${newLead.id}`,
+    user_id: null,
+    lead_id: newLead.id,
+    student_name: newLead.name || null,
+    student_email: normLeadEmail || null,
+    student_phone: newLead.phone || null,
+    event_type: 'lead_submit',
+    page_path: String(newLead.sourcePage || '/').slice(0, 200),
+    entity_type: 'lead',
+    entity_id: String(newLead.interestedUniversityId || newLead.id).slice(0, 120),
+    entity_name: String(newLead.interestedUniversity || newLead.inquiryCategory || 'Admission Inquiry').slice(0, 180),
+    search_query: null,
+    results_count: null,
+    dwell_seconds: null,
+    metadata: sanitizeFlatRecord({ course: newLead.course, category: newLead.inquiryCategory }, 8),
+    created_at: now
+  };
+  db.studentActivityLogs.unshift(leadSubmitEvent);
+  if (db.studentActivityLogs.length > MAX_STUDENT_ACTIVITY_LOGS) {
+    db.studentActivityLogs = db.studentActivityLogs.slice(0, MAX_STUDENT_ACTIVITY_LOGS);
+  }
+  void mirrorActivityLogsToSupabase([leadSubmitEvent]);
 
   saveDb(db);
 
@@ -1500,7 +1918,7 @@ app.post('/api/applications', async (req, res) => {
   if (!db.applications) db.applications = [];
   if (!db.leads) db.leads = [];
 
-  const referenceNumber = `REF-UNIKHOJ-2026-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const referenceNumber = `REF-UNIKHOJ-2027-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const now = new Date().toISOString();
   const safeEmail =
     studentEmail && studentEmail.includes('@')
@@ -1508,7 +1926,7 @@ app.post('/api/applications', async (req, res) => {
       : `${studentName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'student'}@unikhoj.student`;
 
   const application = {
-    id: `ADM-2026-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    id: `ADM-2027-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
     refNumber: referenceNumber,
     userId: auth.authorized && auth.userId ? auth.userId : null,
     studentName: studentName.trim(),
@@ -1519,6 +1937,8 @@ app.post('/api/applications', async (req, res) => {
     selectedUniversityName: selectedUniversityName || 'Direct Admission',
     selectedCourseId: selectedCourseId || 'gen-deg',
     selectedCourseName: selectedCourseName || 'Bachelor Degree',
+    countryCode: parsed.data.countryCode ? normalizeCountryCode(parsed.data.countryCode) : 'IN',
+    countryName: parsed.data.countryName || getCountryByCode(parsed.data.countryCode || 'IN').name,
     currentQualification: currentQualification || 'Class 12 / NEB',
     marksPercentage: marksPercentage ?? 75,
     status: 'Submitted', // Server-enforced initial status (never client-supplied)
@@ -1532,7 +1952,7 @@ app.post('/api/applications', async (req, res) => {
   db.applications.unshift(application);
 
   // Also create student lead so counselors track it immediately
-  const leadId = `LEAD-2026-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const leadId = `LEAD-2027-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const newLead = {
     id: leadId,
     timestamp: now,
@@ -1543,6 +1963,8 @@ app.post('/api/applications', async (req, res) => {
     inquiryCategory: 'University Admission',
     interestedUniversity: application.selectedUniversityName,
     interestedUniversityId: application.selectedUniversityId,
+    countryCode: application.countryCode,
+    countryName: application.countryName,
     course: application.selectedCourseName,
     sourcePage: 'Compare / Direct Admission Modal',
     consentStatus: true,
@@ -1755,9 +2177,9 @@ app.post('/api/documents/signed-url', async (req, res) => {
 app.get('/api/cms/state', (_req, res) => {
   setNoStoreHeaders(res);
   const db = getDb();
-  const mentors = (Array.isArray(db.mentors) ? db.mentors : []).filter(
-    (m: any) => m && m.id && !isLegacySeededMentorId(m.id)
-  );
+  const mentors = (Array.isArray(db.mentors) ? db.mentors : [])
+    .filter((m: any) => m && m.id && !isLegacySeededMentorId(m.id))
+    .map(formatMentorRecord);
   return res.json({
     success: true,
     cmsState: db.cmsState || null,
@@ -2023,18 +2445,58 @@ app.post('/api/admin/audit', verifyAdminAuth, (req, res) => {
 });
 
 // ---------------- UNIVERSITIES LIVE DB SYNC ----------------
-app.get('/api/universities', (_req, res) => {
+app.get('/api/universities', async (req, res) => {
   setNoStoreHeaders(res);
-  const db = getDb();
-  const list = db.cmsState?.universities || db.customUniversities || [];
-  return res.json({
-    success: true,
-    count: list.length,
-    universities: list,
-    featuredOverrides: db.cmsState?.featuredOverrides || {},
-    deletedUniversityIds: db.cmsState?.deletedUniversityIds || [],
-    catalogVersion: db.catalogVersion || 1
-  });
+  try {
+    const db = getDb();
+    const includeAll = req.query.includeAll === '1' || req.query.includeAll === 'true';
+    const publishedCatalog = await getHydratedUniversityCatalog();
+    const savedUnis: University[] = Array.isArray(db.cmsState?.universities)
+      ? db.cmsState.universities
+      : Array.isArray(db.customUniversities)
+        ? db.customUniversities
+        : [];
+    const deletedUniversityIds: string[] = Array.isArray(db.cmsState?.deletedUniversityIds)
+      ? db.cmsState.deletedUniversityIds
+      : [];
+
+    let list: University[] = publishedCatalog;
+    if (includeAll && savedUnis.length > 0) {
+      const mergedById = new Map<string, University>();
+      for (const u of publishedCatalog) {
+        if (u?.id && !deletedUniversityIds.includes(u.id)) mergedById.set(u.id, u);
+      }
+      for (const u of savedUnis) {
+        if (u?.id && !deletedUniversityIds.includes(u.id)) {
+          const existing = mergedById.get(u.id);
+          mergedById.set(u.id, existing ? { ...existing, ...u } : u);
+        }
+      }
+      list = Array.from(mergedById.values());
+    }
+
+    const publishedCount = list.filter((u) => normalizePublishStatus(u.publishStatus) === 'published').length;
+    const featuredCount = list.filter((u) => resolveUniversityFeaturedFlag(u as any)).length;
+
+    return res.json({
+      success: true,
+      count: list.length,
+      publishedCount,
+      featuredCount,
+      universities: list,
+      featuredOverrides: db.cmsState?.featuredOverrides || {},
+      deletedUniversityIds,
+      catalogVersion: db.catalogVersion || 1
+    });
+  } catch (err: any) {
+    return sendSafeServerError(
+      res,
+      500,
+      'Failed to load live university directory.',
+      'GET /api/universities',
+      err
+    );
+  }
 });
 
 const handleUpsertUniversity = (req: express.Request, res: express.Response) => {
@@ -2044,8 +2506,22 @@ const handleUpsertUniversity = (req: express.Request, res: express.Response) => 
     return res.status(400).json({ success: false, error: 'University id and name are required.' });
   }
   const nowIso = new Date().toISOString();
+  const resolvedCountryCode = resolveUniversityCountryCode(rawUni);
+  const countryMeta = getCountryByCode(resolvedCountryCode);
+  const isIntl = !countryMeta.isIndia;
   const uni: any = {
     ...rawUni,
+    country: countryMeta.name,
+    countryCode: countryMeta.code,
+    countryName: countryMeta.name,
+    rankingType: rawUni.rankingType || countryMeta.rankingType,
+    rankingValue: rawUni.rankingValue ?? rawUni.nirfRanking ?? '',
+    currency: rawUni.currency || countryMeta.currency,
+    yearlyFeeMin: rawUni.yearlyFeeMin !== undefined ? Number(rawUni.yearlyFeeMin) || undefined : undefined,
+    yearlyFeeMax: rawUni.yearlyFeeMax !== undefined ? Number(rawUni.yearlyFeeMax) || undefined : undefined,
+    yearlyFeeDisplay:
+      rawUni.yearlyFeeDisplay ||
+      (isIntl && rawUni.yearlyFeeMin ? `$${Number(rawUni.yearlyFeeMin).toLocaleString('en-US')} / yr` : rawUni.tuitionFeeText),
     officialWebsite: sanitizeSafeUrl(rawUni.officialWebsite) || '',
     publishStatus: normalizePublishStatus(rawUni.publishStatus),
     isFeatured: Boolean(rawUni.isFeatured),
@@ -2075,6 +2551,12 @@ const handleUpsertUniversity = (req: express.Request, res: express.Response) => 
     featuredAt: uni.featuredAt,
     publishStatus: uni.publishStatus,
     tuitionFeeText: uni.tuitionFeeText,
+    yearlyFeeDisplay: uni.yearlyFeeDisplay,
+    rankingType: uni.rankingType,
+    rankingValue: uni.rankingValue,
+    currency: uni.currency,
+    countryCode: uni.countryCode,
+    countryName: uni.countryName,
     courses: uni.courses,
     overview: uni.overview,
     placementStats: uni.placementStats,
@@ -2099,6 +2581,100 @@ const handleUpsertUniversity = (req: express.Request, res: express.Response) => 
 
 app.post('/api/universities', verifyAdminAuth, handleUpsertUniversity);
 app.post('/api/admin/universities', verifyAdminAuth, handleUpsertUniversity);
+
+// Country-locked bulk import (JSON or parsed CSV rows) strictly scoped to one target country_code
+app.post('/api/admin/universities/bulk', verifyAdminAuth, (req, res) => {
+  const rawCountry = String(req.body?.countryCode || req.body?.country_code || '').trim();
+  const rows = Array.isArray(req.body?.universities) ? req.body.universities : [];
+  if (!rawCountry) {
+    return res.status(400).json({ success: false, error: 'countryCode is required for bulk import.' });
+  }
+  if (rows.length === 0 || rows.length > 200) {
+    return res.status(400).json({ success: false, error: 'Provide between 1 and 200 universities per bulk import.' });
+  }
+
+  const targetCode = normalizeCountryCode(rawCountry);
+  const countryMeta = getCountryByCode(targetCode);
+  const db = getDb();
+  if (!Array.isArray(db.customUniversities)) db.customUniversities = [];
+  if (!db.cmsState) db.cmsState = {};
+  if (!Array.isArray(db.cmsState.universities)) db.cmsState.universities = [];
+  if (!db.cmsState.featuredOverrides || typeof db.cmsState.featuredOverrides !== 'object') {
+    db.cmsState.featuredOverrides = {};
+  }
+
+  const nowIso = new Date().toISOString();
+  const today = nowIso.split('T')[0];
+  const imported: any[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const cleanName = String(r?.name || '').trim();
+    if (!cleanName) continue;
+    const slugPart = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+    const id = String(r?.id || '').trim() || `intl-${countryMeta.code.toLowerCase()}-${slugPart}-${Date.now()}-${i}`;
+    const feeMin = Number(r?.yearlyFeeMin ?? r?.yearly_fee_min ?? 0) || undefined;
+    const feeMax = Number(r?.yearlyFeeMax ?? r?.yearly_fee_max ?? 0) || undefined;
+    const feeDisplay =
+      String(r?.yearlyFeeDisplay || r?.yearly_fee_display || r?.tuitionFeeText || '').trim() ||
+      (!countryMeta.isIndia && feeMin
+        ? feeMax && feeMax > feeMin
+          ? `$${Math.round(feeMin).toLocaleString('en-US')} - $${Math.round(feeMax).toLocaleString('en-US')} / yr`
+          : `$${Math.round(feeMin).toLocaleString('en-US')} / yr`
+        : '');
+    const rankVal = String(r?.rankingValue ?? r?.ranking_value ?? r?.nirfRanking ?? '').trim();
+
+    const uniRecord: any = {
+      ...r,
+      id,
+      name: cleanName,
+      shortName: String(r?.shortName || cleanName.slice(0, 12)).trim(),
+      slug: String(r?.slug || slugPart).trim(),
+      city: String(r?.city || countryMeta.name).trim(),
+      state: String(r?.state || countryMeta.name).trim(),
+      country: countryMeta.name,
+      countryCode: countryMeta.code,
+      countryName: countryMeta.name,
+      rankingType: countryMeta.rankingType,
+      rankingValue: rankVal,
+      nirfRanking: rankVal,
+      currency: countryMeta.currency,
+      yearlyFeeMin: feeMin,
+      yearlyFeeMax: feeMax,
+      yearlyFeeDisplay: feeDisplay || undefined,
+      tuitionFeeText: feeDisplay || undefined,
+      officialWebsite: sanitizeSafeUrl(r?.officialWebsite || r?.website) || '',
+      publishStatus: normalizePublishStatus(r?.publishStatus || r?.status || 'published'),
+      isFeatured: Boolean(r?.isFeatured ?? r?.is_featured),
+      updatedAt: today,
+      updatedBy: 'UniKhoj Owner'
+    };
+
+    const customIdx = db.customUniversities.findIndex((u: any) => u.id === id);
+    if (customIdx >= 0) db.customUniversities[customIdx] = uniRecord;
+    else db.customUniversities.unshift(uniRecord);
+
+    const cmsIdx = db.cmsState.universities.findIndex((u: any) => u.id === id);
+    if (cmsIdx >= 0) db.cmsState.universities[cmsIdx] = { ...db.cmsState.universities[cmsIdx], ...uniRecord };
+    else db.cmsState.universities.unshift(uniRecord);
+
+    imported.push(uniRecord);
+  }
+
+  if (imported.length === 0) {
+    return res.status(400).json({ success: false, error: 'No valid university rows found.' });
+  }
+
+  bumpCatalogVersion(db);
+  return res.status(201).json({
+    success: true,
+    countryCode: countryMeta.code,
+    countryName: countryMeta.name,
+    importedCount: imported.length,
+    universities: imported,
+    catalogVersion: db.catalogVersion
+  });
+});
 
 app.patch('/api/admin/universities/:id', verifyAdminAuth, (req, res) => {
   const db = getDb();
@@ -2407,12 +2983,21 @@ app.delete('/api/scholarships/:id', verifyAdminAuth, handleDeleteScholarship);
 app.delete('/api/admin/scholarships/:id', verifyAdminAuth, handleDeleteScholarship);
 
 // ---------------- STUDENT MENTORS LIVE DB SYNC (STRICT ZERO-DEFAULT) ----------------
+function formatMentorRecord(m: any) {
+  const safeAvatar = sanitizeMentorAvatarUrl(m?.avatarUrl ?? m?.avatar_url ?? m?.photo_url);
+  return {
+    ...m,
+    avatarUrl: safeAvatar,
+    avatar_url: safeAvatar || null
+  };
+}
+
 app.get('/api/mentors', (req, res) => {
   setNoStoreHeaders(res);
   const db = getDb();
-  const all = (Array.isArray(db.mentors) ? db.mentors : []).filter(
-    (m: any) => m && m.id && !isLegacySeededMentorId(m.id)
-  );
+  const all = (Array.isArray(db.mentors) ? db.mentors : [])
+    .filter((m: any) => m && m.id && !isLegacySeededMentorId(m.id))
+    .map(formatMentorRecord);
   const onlyActive = req.query.active === 'true' || req.query.active === '1';
   const result = onlyActive ? all.filter((m: any) => m.isActive !== false) : all;
   return res.json({
@@ -2421,6 +3006,59 @@ app.get('/api/mentors', (req, res) => {
     mentors: result,
     catalogVersion: db.catalogVersion || 1
   });
+});
+
+app.post('/api/admin/mentors/upload', verifyAdminAuth, (req, res) => {
+  setNoStoreHeaders(res);
+  const rawBase64 = String(req.body?.dataBase64 || '').trim();
+  const cleaned = rawBase64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  if (!cleaned) {
+    return res.status(400).json({ success: false, error: 'Missing image file payload.' });
+  }
+
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(cleaned, 'base64');
+  } catch {
+    return res.status(400).json({ success: false, error: 'Invalid base64 image payload.' });
+  }
+
+  const filename = String(req.body?.filename || '').trim();
+  const declaredMime = String(req.body?.mimeType || '').trim().toLowerCase();
+  const metaCheck = validateMentorPhotoFileMeta({
+    name: filename,
+    type: declaredMime,
+    size: buffer.length
+  });
+  if (!metaCheck.ok) {
+    const status = buffer.length > 5 * 1024 * 1024 ? 413 : 400;
+    return res.status(status).json({ success: false, error: metaCheck.error });
+  }
+
+  const byteCheck = validateMentorImageBytes(metaCheck.mimeType, buffer);
+  if (!byteCheck.ok) {
+    const status = buffer.length > 5 * 1024 * 1024 ? 413 : 400;
+    return res.status(status).json({ success: false, error: byteCheck.error });
+  }
+
+  const safeName = `mentor-avatar-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${byteCheck.ext}`;
+  const baseDir = path.resolve(STUDENT_STORY_UPLOAD_DIR);
+  const destPath = path.resolve(baseDir, safeName);
+  if (!destPath.startsWith(baseDir + path.sep)) {
+    return res.status(400).json({ success: false, error: 'Invalid upload destination.' });
+  }
+
+  try {
+    fs.writeFileSync(destPath, buffer, { mode: 0o644 });
+    return res.status(201).json({
+      success: true,
+      url: `/uploads/student-stories/${safeName}`,
+      mimeType: byteCheck.mimeType,
+      sizeBytes: buffer.length
+    });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to store mentor profile photo.' });
+  }
 });
 
 app.post('/api/admin/mentors', verifyAdminAuth, (req, res) => {
@@ -2434,6 +3072,7 @@ app.post('/api/admin/mentors', verifyAdminAuth, (req, res) => {
     body.id && typeof body.id === 'string' && !isLegacySeededMentorId(body.id)
       ? body.id.trim()
       : `mentor-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const avatarResolved = resolveMentorAvatarInput(body);
 
   const mentor = {
     ...body,
@@ -2444,7 +3083,8 @@ app.post('/api/admin/mentors', verifyAdminAuth, (req, res) => {
     course: String(body.course || '').trim(),
     yearOfStudy: String(body.yearOfStudy || '2nd Year').trim(),
     bio: String(body.bio || '').trim(),
-    avatarUrl: sanitizeSafeUrl(body.avatarUrl) || '',
+    avatarUrl: avatarResolved.provided ? avatarResolved.avatarUrl : '',
+    avatar_url: avatarResolved.provided ? avatarResolved.avatar_url : null,
     languages: Array.isArray(body.languages) && body.languages.length > 0 ? body.languages : ['Nepali', 'English'],
     specialties: Array.isArray(body.specialties) ? body.specialties : [],
     whatsappAvailable: body.whatsappAvailable !== false,
@@ -2460,10 +3100,15 @@ app.post('/api/admin/mentors', verifyAdminAuth, (req, res) => {
   else db.mentors.unshift(mentor);
 
   bumpCatalogVersion(db);
-  return res.status(201).json({ success: true, mentor, mentors: db.mentors, catalogVersion: db.catalogVersion });
+  return res.status(201).json({
+    success: true,
+    mentor: formatMentorRecord(mentor),
+    mentors: db.mentors.map(formatMentorRecord),
+    catalogVersion: db.catalogVersion
+  });
 });
 
-app.put('/api/admin/mentors/:id', verifyAdminAuth, (req, res) => {
+const handleUpdateMentor: express.RequestHandler = (req, res) => {
   const db = getDb();
   const targetId = String(req.params.id || '').trim();
   const body = req.body?.mentor || req.body || {};
@@ -2476,19 +3121,30 @@ app.put('/api/admin/mentors/:id', verifyAdminAuth, (req, res) => {
   if (idx < 0) {
     return res.status(404).json({ success: false, error: 'Mentor not found.' });
   }
-  const existing = db.mentors[idx];
+  const existing = formatMentorRecord(db.mentors[idx]);
+  const avatarResolved = resolveMentorAvatarInput(body);
+  const nextAvatarUrl = avatarResolved.provided ? avatarResolved.avatarUrl : existing.avatarUrl;
   const updated = {
     ...existing,
     ...body,
     id: targetId,
-    avatarUrl: body.avatarUrl !== undefined ? (sanitizeSafeUrl(body.avatarUrl) || '') : existing.avatarUrl,
+    avatarUrl: nextAvatarUrl,
+    avatar_url: nextAvatarUrl || null,
     isActive: typeof body.isActive === 'boolean' ? body.isActive : existing.isActive !== false,
     updatedAt: new Date().toISOString()
   };
   db.mentors[idx] = updated;
   bumpCatalogVersion(db);
-  return res.json({ success: true, mentor: updated, mentors: db.mentors, catalogVersion: db.catalogVersion });
-});
+  return res.json({
+    success: true,
+    mentor: formatMentorRecord(updated),
+    mentors: db.mentors.map(formatMentorRecord),
+    catalogVersion: db.catalogVersion
+  });
+};
+
+app.put('/api/admin/mentors/:id', verifyAdminAuth, handleUpdateMentor);
+app.patch('/api/admin/mentors/:id', verifyAdminAuth, handleUpdateMentor);
 
 app.delete('/api/admin/mentors/:id', verifyAdminAuth, (req, res) => {
   const db = getDb();
@@ -2509,7 +3165,7 @@ app.post('/api/community/verify-phone', async (req, res) => {
   const db = getDb();
   if (!db.leads) db.leads = [];
 
-  const leadId = `LEAD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const leadId = `LEAD-2027-${Math.floor(1000 + Math.random() * 9000)}`;
   const now = timestamp || new Date().toISOString();
 
   const newLead: any = {
@@ -2552,7 +3208,7 @@ app.post('/api/community/verify-phone', async (req, res) => {
     leadId,
     message: 'Phone number verified successfully! Access granted to 50+ Scholarships Pack.',
     verificationCode: Math.floor(100000 + Math.random() * 900000).toString(),
-    unlockedPdfUrl: '/assets/unikhoj-50-scholarships-guide-2026.pdf',
+    unlockedPdfUrl: '/assets/unikhoj-50-scholarships-guide-2027.pdf',
     lead: newLead
   });
 });
@@ -3187,7 +3843,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
     // ACTION: Student Connection Appointment (Service 4)
     if (result.actionRequired === 'meeting_requested') {
-      const appointmentId = `APT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const appointmentId = `APT-2027-${Math.floor(1000 + Math.random() * 9000)}`;
       const appointment = {
         id: appointmentId,
         sessionId,
@@ -3627,7 +4283,7 @@ app.get('/api/admin/google-integrations', verifyAdminAuth, (req, res) => {
     success: true,
     googleDrive: {
       status: 'Configured (Service Account Ready)',
-      targetFolder: 'UniKhoj Student Leads 2026',
+      targetFolder: 'UniKhoj Student Leads 2027',
       autoSyncLeads: true,
       lastSync: new Date().toISOString()
     },
@@ -3642,7 +4298,7 @@ app.get('/api/admin/google-integrations', verifyAdminAuth, (req, res) => {
         id: 'sync-1',
         service: 'Google Drive',
         action: 'Folder verified',
-        target: 'UniKhoj Student Leads 2026',
+        target: 'UniKhoj Student Leads 2027',
         timestamp: new Date().toISOString(),
         status: 'Success'
       }
@@ -3901,7 +4557,28 @@ app.post('/api/auth/register-student', async (req, res) => {
   const cleanAddress = address || cityInNepal || existingUser?.address || '';
   const cleanQual = qualification || currentQualification || existingUser?.qualification || '';
   const cleanCourse = courseInterest || targetDegree || existingUser?.courseInterest || '';
-  const cleanPhone = phone || existingUser?.phone || '';
+  const rawIncomingPhone = typeof phone === 'string' ? phone.trim() : '';
+  const mergedPhoneCandidate = rawIncomingPhone || String(existingUser?.phone || '').trim();
+  if (!existingUser && !authCheck.isOwner) {
+    const phoneCheck = validateRequiredNepalPhone(mergedPhoneCandidate);
+    if (!phoneCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        error: phoneCheck.error || 'WhatsApp / Phone number is required.'
+      });
+    }
+  } else if (rawIncomingPhone) {
+    const phoneCheck = validateRequiredNepalPhone(rawIncomingPhone);
+    if (!phoneCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        error: phoneCheck.error || 'Please enter a valid phone number.'
+      });
+    }
+  }
+  const cleanPhone = mergedPhoneCandidate
+    ? (validateRequiredNepalPhone(mergedPhoneCandidate).normalized || mergedPhoneCandidate)
+    : '';
   const now = new Date().toISOString();
 
   const updatedProfile: any = {
@@ -4071,6 +4748,7 @@ app.get('/api/student/profile', async (req, res) => {
 // Ephemeral in-memory OTP store (hashed codes, 10-minute TTL, 60s cooldown, max 5 attempts, NO pre-OTP DB writes)
 const memoryOtpStore = new Map<string, OtpChallengeRecord>();
 const memoryResetTokenStore = new Map<string, { email: string; expiresAt: number }>();
+const missingSupabaseProfileTables = new Set<string>();
 
 const DUPLICATE_EMAIL_MESSAGE = 'An account with this email already exists. Please sign in instead.';
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password. Please try again.';
@@ -4097,11 +4775,19 @@ async function checkEmailExistsOnServer(
       'Content-Type': 'application/json'
     });
     for (const table of ['students_profile', 'profiles'] as const) {
+      if (missingSupabaseProfileTables.has(table)) continue;
       try {
         const res = await fetch(
           `${baseUrl}/rest/v1/${table}?select=email,is_verified&email=ilike.${encodeURIComponent(normalized)}&limit=1`,
           { method: 'GET', headers }
         );
+        if (res.status === 404) {
+          const bodyText = await res.text().catch(() => '');
+          if (/PGRST205|42P01|schema cache/i.test(bodyText)) {
+            missingSupabaseProfileTables.add(table);
+          }
+          continue;
+        }
         if (res.ok) {
           const rows: any = await res.json().catch(() => null);
           const matched = Array.isArray(rows)
@@ -4201,6 +4887,16 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
   const now = Date.now();
   const prevRecord = memoryOtpStore.get(cleanEmail);
+  if (resolvedPurpose === 'signup' && (!prevRecord || typeof phone !== 'undefined')) {
+    const phoneCheck = validateRequiredNepalPhone(typeof phone === 'string' ? phone : '');
+    if (!phoneCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        delivered: false,
+        error: phoneCheck.error || 'WhatsApp / Phone number is required.'
+      });
+    }
+  }
   const cooldown = evaluateOtpSendCooldown(prevRecord, now);
   if (!cooldown.allowed) {
     return res.status(429).json({
@@ -4460,6 +5156,26 @@ app.post('/api/auth/verify-otp', (req, res) => {
     db.users.unshift(verifiedUser);
   }
 
+  const signupAnalyticsSid = sanitizeAnalyticsSessionId(
+    String((req.body && req.body.sessionId) || req.headers['x-analytics-session-id'] || '')
+  );
+  if (signupAnalyticsSid) {
+    stitchSessionInDb(db, {
+      sessionId: signupAnalyticsSid,
+      userId: verifiedUser.id,
+      name: verifiedUser.fullName || verifiedUser.name || undefined,
+      email: normalizeEmailKey(String(verifiedUser.email || '')) || undefined,
+      phone: verifiedUser.phone || undefined
+    });
+    void callStitchStudentSessionRpc({
+      sessionId: signupAnalyticsSid,
+      userId: verifiedUser.id,
+      name: verifiedUser.fullName || verifiedUser.name || undefined,
+      email: normalizeEmailKey(String(verifiedUser.email || '')) || undefined,
+      phone: verifiedUser.phone || undefined
+    });
+  }
+
   const sessionToken = issueStudentSessionToken(db, verifiedUser);
   saveDb(db);
 
@@ -4601,6 +5317,26 @@ app.post('/api/auth/signin-student', (req, res) => {
     verificationPassed: true,
     migratedLegacy: pwCheck.needsMigration
   });
+
+  const loginAnalyticsSid = sanitizeAnalyticsSessionId(
+    String((req.body && req.body.sessionId) || req.headers['x-analytics-session-id'] || '')
+  );
+  if (loginAnalyticsSid) {
+    stitchSessionInDb(db, {
+      sessionId: loginAnalyticsSid,
+      userId: matchedUser.id,
+      name: matchedUser.fullName || matchedUser.name || undefined,
+      email: normalizeEmailKey(String(matchedUser.email || '')) || undefined,
+      phone: matchedUser.phone || undefined
+    });
+    void callStitchStudentSessionRpc({
+      sessionId: loginAnalyticsSid,
+      userId: matchedUser.id,
+      name: matchedUser.fullName || matchedUser.name || undefined,
+      email: normalizeEmailKey(String(matchedUser.email || '')) || undefined,
+      phone: matchedUser.phone || undefined
+    });
+  }
 
   const sessionToken = issueStudentSessionToken(db, matchedUser);
   saveDb(db);
@@ -4749,50 +5485,175 @@ app.post('/api/auth/logout', (req, res) => {
 // ----------------------------------------------------
 
 /**
- * POST /api/admin/auth/login
- * Administrator sign-in with session token creation
+ * GET /api/admin/auth/status
+ * Checks whether admin credentials are configured and whether current session is valid.
+ * Never exposes usernames, passwords, or hashes.
  */
-app.post('/api/admin/auth/login', (req, res) => {
+app.get('/api/admin/auth/status', (req, res) => {
   setNoStoreHeaders(res);
-  const ip = req.ip || req.socket.remoteAddress || 'unknown';
-  if (!checkAdminLoginAllowed(ip)) {
-    return res.status(429).json({
-      success: false,
-      error: 'Too many failed sign-in attempts. Please wait 15 minutes.'
-    });
-  }
-
   const configuredPassword = cleanEnvValue(process.env.ADMIN_PASSWORD);
-  if (!configuredPassword) {
-    return res.status(503).json({
-      success: false,
-      error: 'Admin authentication is not configured on the server.'
-    });
-  }
-
-  const { email, password, name } = req.body || {};
-  const matches = timingSafeEqualDigest(String(password || ''), configuredPassword);
-  if (!matches) {
-    recordAdminLoginFailure(ip);
-    return res.status(401).json({
-      success: false,
-      error: 'Invalid Owner credentials.'
-    });
-  }
-  adminLoginFailures.delete(ip);
-
+  const configuredViaEnv = Boolean(configuredPassword);
   const db = getDb();
-  const configuredAdminEmail = cleanEnvValue(process.env.ADMIN_EMAIL).split(',')[0]?.trim().toLowerCase() || 'owner@unikhoj.com';
-  const resolvedEmail = String(email || configuredAdminEmail).trim().toLowerCase() || configuredAdminEmail;
-  const resolvedName = String(name || 'UniKhoj Owner').trim().slice(0, 80) || 'UniKhoj Owner';
-  const session = issueOwnerSession(db, resolvedName, resolvedEmail);
+  const hasStoredCredential = Boolean(
+    db?.adminCredential?.usernameHash &&
+    db?.adminCredential?.passwordHash &&
+    db?.adminCredential?.salt
+  );
+  const needsSetup = !configuredViaEnv && !hasStoredCredential;
+  const session = getAuthenticatedAdminSession(req);
+
+  return res.json({
+    success: true,
+    configuredViaEnv,
+    needsSetup,
+    authenticated: Boolean(session),
+    user: session ? session.user : null
+  });
+});
+
+/**
+ * POST /api/admin/auth/bootstrap
+ * One-time initial admin credential setup when ADMIN_PASSWORD env var is not configured.
+ * Permanently disabled once env var OR stored credential exists.
+ */
+app.post('/api/admin/auth/bootstrap', (req, res) => {
+  setNoStoreHeaders(res);
+  const configuredPassword = cleanEnvValue(process.env.ADMIN_PASSWORD);
+  const db = getDb();
+  const hasStoredCredential = Boolean(
+    db?.adminCredential?.usernameHash &&
+    db?.adminCredential?.passwordHash &&
+    db?.adminCredential?.salt
+  );
+
+  if (configuredPassword || hasStoredCredential) {
+    return res.status(403).json({
+      success: false,
+      error: 'Admin account is already initialized.'
+    });
+  }
+
+  const rawUsername = String(req.body?.username || '').trim();
+  const rawPassword = String(req.body?.password || '');
+  if (rawUsername.length < 3 || rawUsername.length > 64) {
+    return res.status(400).json({
+      success: false,
+      error: 'Admin ID must be between 3 and 64 characters.'
+    });
+  }
+  if (rawPassword.length < 8) {
+    return res.status(400).json({
+      success: false,
+      error: 'Admin Password must be at least 8 characters.'
+    });
+  }
+
+  const { salt, hash } = hashScryptSecret(rawPassword);
+  const usernameHash = hashSessionToken(rawUsername.toLowerCase());
+  db.adminCredential = {
+    usernameHash,
+    salt,
+    passwordHash: hash,
+    createdAt: new Date().toISOString()
+  };
+
+  const configuredAdminEmail = cleanEnvValue(process.env.ADMIN_EMAIL).split(',')[0]?.trim().toLowerCase() || BUSINESS_CONFIG.leadNotificationEmail || 'owner@unikhoj.com';
+  const session = issueOwnerSession(db, rawUsername, configuredAdminEmail);
   setSessionCookie(req, res, ADMIN_SESSION_COOKIE, session.token, 7 * 24 * 60 * 60 * 1000);
 
   if (!db.auditLog) db.auditLog = [];
   db.auditLog.unshift({
     id: `aud-${Date.now()}`,
-    action: 'Owner Session Started',
-    details: `${resolvedName} opened the UniKhoj Owner Control Center.`,
+    action: 'Admin Initialized',
+    details: 'One-time administrator credential initialized securely.',
+    actor: rawUsername,
+    timestamp: new Date().toISOString()
+  });
+  saveDb(db);
+
+  return res.status(201).json({
+    success: true,
+    token: session.token,
+    user: session.user,
+    message: 'Admin account initialized.'
+  });
+});
+
+/**
+ * POST /api/admin/auth/login
+ * Administrator sign-in with timing-safe credential check & 5-attempt / 60s cooldown.
+ */
+app.post('/api/admin/auth/login', (req, res) => {
+  setNoStoreHeaders(res);
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowedCheck = checkAdminLoginAllowed(ip);
+  if (!allowedCheck.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Too many failed attempts. Try again in ${allowedCheck.retryAfterSeconds}s.`,
+      retryAfterSeconds: allowedCheck.retryAfterSeconds
+    });
+  }
+
+  const configuredPassword = cleanEnvValue(process.env.ADMIN_PASSWORD);
+  const configuredUsername = cleanEnvValue(process.env.ADMIN_USERNAME);
+  const db = getDb();
+  const storedCred = db?.adminCredential;
+
+  if (!configuredPassword && !(storedCred?.usernameHash && storedCred?.passwordHash && storedCred?.salt)) {
+    return res.status(503).json({
+      success: false,
+      needsSetup: true,
+      error: 'Admin credentials are not configured yet.'
+    });
+  }
+
+  const rawUsername = String(req.body?.username || req.body?.adminId || req.body?.email || '').trim();
+  const rawPassword = String(req.body?.password || '');
+
+  let isValid = false;
+  if (configuredPassword) {
+    const passOk = timingSafeEqualDigest(rawPassword, configuredPassword);
+    const userOk = configuredUsername
+      ? timingSafeEqualDigest(rawUsername.toLowerCase(), configuredUsername.toLowerCase())
+      : true;
+    isValid = passOk && userOk;
+  } else if (storedCred) {
+    const userHash = hashSessionToken(rawUsername.toLowerCase());
+    const userOk = timingSafeEqualDigest(userHash, String(storedCred.usernameHash));
+    const passOk = verifyScryptSecret(rawPassword, String(storedCred.salt), String(storedCred.passwordHash));
+    isValid = userOk && passOk;
+  }
+
+  if (!isValid) {
+    const failure = recordAdminLoginFailure(ip);
+    if (failure.locked) {
+      return res.status(429).json({
+        success: false,
+        error: 'Invalid Admin ID or Password',
+        lockedOut: true,
+        retryAfterSeconds: failure.retryAfterSeconds
+      });
+    }
+    return res.status(401).json({
+      success: false,
+      error: 'Invalid Admin ID or Password',
+      attemptsLeft: failure.attemptsLeft
+    });
+  }
+
+  adminLoginFailures.delete(ip);
+
+  const configuredAdminEmail = cleanEnvValue(process.env.ADMIN_EMAIL).split(',')[0]?.trim().toLowerCase() || BUSINESS_CONFIG.leadNotificationEmail || 'owner@unikhoj.com';
+  const resolvedName = (rawUsername || configuredUsername || 'UniKhoj Admin').slice(0, 80);
+  const session = issueOwnerSession(db, resolvedName, configuredAdminEmail);
+  setSessionCookie(req, res, ADMIN_SESSION_COOKIE, session.token, 7 * 24 * 60 * 60 * 1000);
+
+  if (!db.auditLog) db.auditLog = [];
+  db.auditLog.unshift({
+    id: `aud-${Date.now()}`,
+    action: 'Admin Session Started',
+    details: `${resolvedName} signed into the UniKhoj Admin Panel.`,
     actor: resolvedName,
     timestamp: new Date().toISOString()
   });
@@ -4802,8 +5663,17 @@ app.post('/api/admin/auth/login', (req, res) => {
     success: true,
     token: session.token,
     user: session.user,
-    message: 'Welcome to UniKhoj Owner Control Center'
+    message: 'Signed in successfully.'
   });
+});
+
+app.post('/api/admin/auth/verify', (req, res) => {
+  setNoStoreHeaders(res);
+  const session = getAuthenticatedAdminSession(req);
+  if (!session) {
+    return res.status(401).json({ success: false, authenticated: false, error: 'Invalid or expired Admin session.' });
+  }
+  return res.json({ success: true, authenticated: true, user: session.user });
 });
 
 app.post('/api/admin/auth/logout', (req, res) => {
@@ -4820,6 +5690,649 @@ app.post('/api/admin/auth/logout', (req, res) => {
   }
   clearSessionCookie(req, res, ADMIN_SESSION_COOKIE);
   return res.json({ success: true });
+});
+
+// ----------------------------------------------------------------------------
+// ADMIN V2: DOCUMENT VERIFICATION DESK + AUTOMATED WHATSAPP & EMAIL ALERTS
+// ----------------------------------------------------------------------------
+
+app.post('/api/documents/submit', async (req, res) => {
+  setNoStoreHeaders(res);
+  const body = req.body || {};
+  const studentName = String(body.student_name || body.studentName || '').trim().slice(0, 120);
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+  const phone = String(body.phone || '').trim().slice(0, 40);
+  const universityName = String(body.university_name || body.universityName || '').trim().slice(0, 160);
+  const courseName = String(body.course_name || body.courseName || '').trim().slice(0, 160);
+  const fileName = String(body.file_name || body.fileName || '').trim().slice(0, 200);
+  const fileUrl = sanitizeAdminRedirectUrl(String(body.file_url || body.fileUrl || ''));
+  const rawType = String(body.document_type || body.documentType || 'Other') as DocumentSubmissionType;
+  const documentType: DocumentSubmissionType = DOCUMENT_TYPE_OPTIONS.includes(rawType) ? rawType : 'Other';
+
+  if (!studentName || !fileName || !fileUrl) {
+    return res.status(400).json({
+      success: false,
+      error: 'student_name, file_name, and a valid http/https file_url are required.'
+    });
+  }
+
+  const db = getDb();
+  if (!Array.isArray(db.documentSubmissions)) db.documentSubmissions = [];
+  const doc: DocumentSubmissionRecord = {
+    id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    student_id: body.student_id ? String(body.student_id).slice(0, 80) : null,
+    student_name: studentName,
+    phone,
+    email,
+    university_name: universityName || 'General Inquiry',
+    course_name: courseName || 'Not specified',
+    document_type: documentType,
+    file_name: fileName,
+    file_url: fileUrl,
+    storage_path: body.storage_path ? String(body.storage_path).slice(0, 300) : null,
+    mime_type: body.mime_type ? String(body.mime_type).slice(0, 100) : null,
+    file_size_bytes: Number.isFinite(Number(body.file_size_bytes)) ? Number(body.file_size_bytes) : null,
+    status: 'Pending Review',
+    admin_remarks: null,
+    submitted_at: new Date().toISOString(),
+    verified_at: null,
+    verified_by: null
+  };
+
+  db.documentSubmissions.unshift(doc);
+  saveDb(db);
+
+  // Trigger 1: Fire WhatsApp + Email alert to Admin asynchronously
+  const settings: AdminAlertSettings = { ...createDefaultAdminSettings(), ...(db.adminSettings || {}) };
+  if (settings.alerts_enabled) {
+    const reviewLink = `https://www.uniquekhoj.com/admin/verification?doc_id=${encodeURIComponent(doc.id)}`;
+    const textMsg =
+      `New Document Uploaded on UniKhoj\n` +
+      `Student: ${doc.student_name}\n` +
+      `University / Course: ${doc.university_name} - ${doc.course_name}\n` +
+      `Document: ${doc.document_type} (${doc.file_name})\n` +
+      `Submitted: ${doc.submitted_at}\n` +
+      `Review: ${reviewLink}`;
+
+    const htmlMsg = `
+      <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0f172a;color:#ffffff;padding:16px 20px;">
+          <strong style="font-size:15px;">UniKhoj Verification Desk — New Document</strong>
+        </div>
+        <div style="padding:20px;color:#1e293b;font-size:14px;line-height:1.5;">
+          <p><strong>Student:</strong> ${escapeAlertHtml(doc.student_name)}</p>
+          <p><strong>Contact:</strong> ${escapeAlertHtml(doc.phone || '—')} | ${escapeAlertHtml(doc.email || '—')}</p>
+          <p><strong>University / Course:</strong> ${escapeAlertHtml(doc.university_name)} — ${escapeAlertHtml(doc.course_name)}</p>
+          <p><strong>Document:</strong> ${escapeAlertHtml(doc.document_type)} (${escapeAlertHtml(doc.file_name)})</p>
+          <p><strong>Submitted (UTC):</strong> ${escapeAlertHtml(doc.submitted_at)}</p>
+          <p style="margin-top:20px;">
+            <a href="${escapeAlertHtml(reviewLink)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Open in Verification Desk</a>
+          </p>
+        </div>
+      </div>`;
+
+    if (settings.whatsapp_alerts_enabled) {
+      dispatchWhatsAppAlert({
+        recipient: settings.admin_whatsapp_number,
+        provider: settings.whatsapp_provider,
+        messageText: textMsg
+      }).then((result) => {
+        const latestDb = getDb();
+        appendNotificationLog(latestDb, {
+          document_id: doc.id,
+          event_type: 'new_submission',
+          channel: 'whatsapp',
+          recipient: result.recipient,
+          provider: result.provider,
+          status: result.status,
+          error_message: result.error_message || null
+        });
+        saveDb(latestDb);
+      }).catch(() => {});
+    }
+
+    if (settings.email_alerts_enabled) {
+      dispatchAdminEmailAlert({
+        to: settings.admin_email,
+        subject: `[UniKhoj Verification] New ${doc.document_type} — ${doc.student_name}`,
+        text: textMsg,
+        html: htmlMsg
+      }).then((result) => {
+        const latestDb = getDb();
+        appendNotificationLog(latestDb, {
+          document_id: doc.id,
+          event_type: 'new_submission',
+          channel: 'email',
+          recipient: result.recipient,
+          provider: result.provider,
+          status: result.status,
+          error_message: result.error_message || null
+        });
+        saveDb(latestDb);
+      }).catch(() => {});
+    }
+  }
+
+  return res.status(201).json({ success: true, document: doc });
+});
+
+app.get('/api/admin/documents', verifyAdminAuth, (req, res) => {
+  const db = getDb();
+  const docs: DocumentSubmissionRecord[] = Array.isArray(db.documentSubmissions) ? db.documentSubmissions : [];
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || ADMIN_PAGE_SIZE));
+  const statusFilter = String(req.query.status || 'All');
+  const typeFilter = String(req.query.documentType || 'All');
+  const datePreset = (String(req.query.datePreset || 'all') as DateFilterPreset);
+  const dateFrom = String(req.query.dateFrom || '').trim();
+  const dateTo = String(req.query.dateTo || '').trim();
+  const search = String(req.query.search || '').trim().toLowerCase();
+  const docId = String(req.query.doc_id || '').trim();
+
+  let filtered = docs;
+  if (docId) {
+    filtered = filtered.filter((d) => d.id === docId);
+  } else {
+    if (statusFilter && statusFilter !== 'All') {
+      filtered = filtered.filter((d) => d.status === statusFilter);
+    }
+    if (typeFilter && typeFilter !== 'All') {
+      filtered = filtered.filter((d) => d.document_type === typeFilter);
+    }
+    if (datePreset && datePreset !== 'all') {
+      filtered = filtered.filter((d) => matchesDateFilter(d.submitted_at, datePreset, dateFrom, dateTo));
+    }
+    if (search) {
+      filtered = filtered.filter((d) =>
+        [d.student_name, d.email, d.phone, d.university_name, d.course_name, d.file_name, d.document_type]
+          .some((field) => String(field || '').toLowerCase().includes(search))
+      );
+    }
+  }
+
+  filtered = [...filtered].sort(
+    (a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime()
+  );
+
+  const { pageItems, safePage, totalPages, totalItems } = paginateItems(filtered, page, limit);
+  const counts = {
+    all: docs.length,
+    pending: docs.filter((d) => d.status === 'Pending Review').length,
+    verified: docs.filter((d) => d.status === 'Verified').length,
+    reupload: docs.filter((d) => d.status === 'Needs Re-upload').length,
+    rejected: docs.filter((d) => d.status === 'Rejected').length
+  };
+
+  return res.json({
+    success: true,
+    documents: pageItems,
+    page: safePage,
+    totalPages,
+    totalItems,
+    pageSize: limit,
+    counts
+  });
+});
+
+app.patch('/api/admin/documents/:id', verifyAdminAuth, async (req, res) => {
+  const db = getDb();
+  if (!Array.isArray(db.documentSubmissions)) db.documentSubmissions = [];
+  const docId = String(req.params.id || '').trim();
+  const idx = db.documentSubmissions.findIndex((d: DocumentSubmissionRecord) => d.id === docId);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, error: 'Document submission not found.' });
+  }
+
+  const rawStatus = String(req.body?.status || '') as DocumentVerificationStatus;
+  if (!DOCUMENT_STATUS_OPTIONS.includes(rawStatus)) {
+    return res.status(400).json({ success: false, error: 'Invalid verification status.' });
+  }
+
+  const adminRemarks = String(req.body?.admin_remarks ?? req.body?.adminRemarks ?? '').trim().slice(0, 1000);
+  const session = getAuthenticatedAdminSession(req);
+  const actorName = session?.user?.name || 'Admin';
+
+  const existing = db.documentSubmissions[idx];
+  const updated: DocumentSubmissionRecord = {
+    ...existing,
+    status: rawStatus,
+    admin_remarks: adminRemarks || null,
+    verified_at: rawStatus === 'Verified' ? new Date().toISOString() : (rawStatus === 'Pending Review' ? null : existing.verified_at),
+    verified_by: rawStatus === 'Pending Review' ? null : actorName
+  };
+
+  db.documentSubmissions[idx] = updated;
+  if (!db.auditLog) db.auditLog = [];
+  db.auditLog.unshift({
+    id: `aud-${Date.now()}`,
+    action: `Document ${rawStatus}`,
+    details: `${updated.student_name} — ${updated.document_type} marked "${rawStatus}".`,
+    actor: actorName,
+    timestamp: new Date().toISOString()
+  });
+  saveDb(db);
+
+  // Trigger 2: Alert admin & notify student via email
+  const settings: AdminAlertSettings = { ...createDefaultAdminSettings(), ...(db.adminSettings || {}) };
+  if (settings.alerts_enabled) {
+    const reviewLink = `https://www.uniquekhoj.com/admin/verification?doc_id=${encodeURIComponent(updated.id)}`;
+    const statusText =
+      `Document Status Updated on UniKhoj\n` +
+      `Student: ${updated.student_name}\n` +
+      `Document: ${updated.document_type} (${updated.file_name})\n` +
+      `New Status: ${updated.status}\n` +
+      (updated.admin_remarks ? `Remarks: ${updated.admin_remarks}\n` : '') +
+      `Link: ${reviewLink}`;
+
+    const statusHtml = `
+      <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0f172a;color:#ffffff;padding:16px 20px;">
+          <strong style="font-size:15px;">UniKhoj Document Update — ${escapeAlertHtml(updated.status)}</strong>
+        </div>
+        <div style="padding:20px;color:#1e293b;font-size:14px;line-height:1.5;">
+          <p><strong>Student:</strong> ${escapeAlertHtml(updated.student_name)}</p>
+          <p><strong>Document:</strong> ${escapeAlertHtml(updated.document_type)} (${escapeAlertHtml(updated.file_name)})</p>
+          <p><strong>Status:</strong> ${escapeAlertHtml(updated.status)}</p>
+          ${updated.admin_remarks ? `<p><strong>Remarks:</strong> ${escapeAlertHtml(updated.admin_remarks)}</p>` : ''}
+        </div>
+      </div>`;
+
+    if (settings.whatsapp_alerts_enabled) {
+      dispatchWhatsAppAlert({
+        recipient: settings.admin_whatsapp_number,
+        provider: settings.whatsapp_provider,
+        messageText: statusText
+      }).then((result) => {
+        const latestDb = getDb();
+        appendNotificationLog(latestDb, {
+          document_id: updated.id,
+          event_type: 'status_updated',
+          channel: 'whatsapp',
+          recipient: result.recipient,
+          provider: result.provider,
+          status: result.status,
+          error_message: result.error_message || null
+        });
+        saveDb(latestDb);
+      }).catch(() => {});
+    }
+
+    if (settings.email_alerts_enabled) {
+      dispatchAdminEmailAlert({
+        to: settings.admin_email,
+        subject: `[UniKhoj Verification] ${updated.document_type} → ${updated.status} (${updated.student_name})`,
+        text: statusText,
+        html: statusHtml
+      }).then((result) => {
+        const latestDb = getDb();
+        appendNotificationLog(latestDb, {
+          document_id: updated.id,
+          event_type: 'status_updated',
+          channel: 'email',
+          recipient: result.recipient,
+          provider: result.provider,
+          status: result.status,
+          error_message: result.error_message || null
+        });
+        saveDb(latestDb);
+      }).catch(() => {});
+    }
+
+    if (settings.student_email_alerts_enabled && updated.email && updated.email.includes('@')) {
+      const studentText =
+        `Hello ${updated.student_name},\n\n` +
+        `Your uploaded document "${updated.document_type}" (${updated.file_name}) for ${updated.university_name} has been updated to: ${updated.status}.\n` +
+        (updated.admin_remarks ? `Admin Remarks: ${updated.admin_remarks}\n\n` : '\n') +
+        `— UniKhoj Admissions Team`;
+      dispatchAdminEmailAlert({
+        to: updated.email,
+        subject: `UniKhoj Document Status: ${updated.document_type} is ${updated.status}`,
+        text: studentText,
+        html: statusHtml
+      }).then((result) => {
+        const latestDb = getDb();
+        appendNotificationLog(latestDb, {
+          document_id: updated.id,
+          event_type: 'student_status_email',
+          channel: 'email',
+          recipient: result.recipient,
+          provider: result.provider,
+          status: result.status,
+          error_message: result.error_message || null
+        });
+        saveDb(latestDb);
+      }).catch(() => {});
+    }
+  }
+
+  return res.json({ success: true, document: updated });
+});
+
+// ----------------------------------------------------------------------------
+// ADMIN V2: PLATFORM NOTIFICATIONS STUDIO CRUD
+// ----------------------------------------------------------------------------
+
+// Best-effort Supabase mirror for public.platform_notifications (service role key only)
+function getSupabaseNotificationsConfig(): { url: string; key: string } | null {
+  const cfg = resolveSupabaseServerConfig();
+  if (!cfg?.url || !cfg?.serviceRoleKey) return null;
+  return { url: cfg.url.replace(/\/+$/, ''), key: cfg.serviceRoleKey };
+}
+
+async function fetchSupabaseAdminNotifications(): Promise<PlatformNotificationRecord[] | null> {
+  const cfg = getSupabaseNotificationsConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/platform_notifications?select=*&order=created_at.desc&limit=200`,
+      { headers: buildSupabaseRestHeaders(cfg.key) }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) ? (rows as PlatformNotificationRecord[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function mirrorNotificationToSupabase(
+  method: 'POST' | 'PATCH' | 'DELETE' | 'CLEAR_ALL',
+  record?: PlatformNotificationRecord,
+  id?: string
+): Promise<void> {
+  const cfg = getSupabaseNotificationsConfig();
+  if (!cfg) return;
+  try {
+    if (method === 'CLEAR_ALL') {
+      await fetch(`${cfg.url}/rest/v1/platform_notifications?id=not.is.null`, {
+        method: 'DELETE',
+        headers: buildSupabaseRestHeaders(cfg.key, { Prefer: 'return=minimal' })
+      });
+      return;
+    }
+    if (method === 'DELETE' && id) {
+      await fetch(`${cfg.url}/rest/v1/platform_notifications?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: buildSupabaseRestHeaders(cfg.key, { Prefer: 'return=minimal' })
+      });
+      return;
+    }
+    if ((method === 'POST' || method === 'PATCH') && record) {
+      const payload = {
+        id: record.id,
+        title: record.title,
+        message: record.message,
+        action_url: record.action_url || null,
+        priority: record.priority,
+        target_audience: record.target_audience,
+        is_active: record.is_active,
+        starts_at: record.starts_at,
+        expires_at: record.expires_at || null,
+        created_at: record.created_at,
+        updated_at: record.updated_at
+      };
+      await fetch(
+        method === 'POST'
+          ? `${cfg.url}/rest/v1/platform_notifications`
+          : `${cfg.url}/rest/v1/platform_notifications?id=eq.${encodeURIComponent(record.id)}`,
+        {
+          method,
+          headers: buildSupabaseRestHeaders(cfg.key, {
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal'
+          }),
+          body: JSON.stringify(payload)
+        }
+      );
+    }
+  } catch {
+    // Non-blocking mirror
+  }
+}
+
+app.get('/api/admin/notifications', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const db = getDb();
+  const sbRows = await fetchSupabaseAdminNotifications();
+  const rows: PlatformNotificationRecord[] =
+    sbRows !== null
+      ? sbRows
+      : Array.isArray(db.platformNotifications)
+      ? db.platformNotifications
+      : [];
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || ADMIN_PAGE_SIZE));
+  const sorted = [...rows].sort(
+    (a, b) => new Date(b.created_at || b.starts_at).getTime() - new Date(a.created_at || a.starts_at).getTime()
+  );
+  const { pageItems, safePage, totalPages, totalItems } = paginateItems(sorted, page, limit);
+  return res.json({
+    success: true,
+    notifications: pageItems,
+    page: safePage,
+    totalPages,
+    totalItems
+  });
+});
+
+app.post('/api/admin/notifications', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const body = req.body || {};
+  const message = String(body.message || '').trim().slice(0, 1000);
+  const rawTitle = String(body.title || '').trim().slice(0, 140);
+  if (!message) {
+    return res.status(400).json({ success: false, error: 'Message text is required.' });
+  }
+  const priority = ['normal', 'important', 'urgent'].includes(body.priority) ? body.priority : 'normal';
+  const audience = ['all', 'logged_in'].includes(body.target_audience) ? body.target_audience : 'all';
+  const rawUrl = String(body.action_url || '').trim();
+  const actionUrl = rawUrl ? sanitizeAdminRedirectUrl(rawUrl) : '';
+  const nowIso = new Date().toISOString();
+
+  const record: PlatformNotificationRecord = {
+    id: `pnotif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: rawTitle,
+    message,
+    action_url: actionUrl || null,
+    priority,
+    target_audience: audience,
+    is_active: body.is_active !== false,
+    starts_at: body.starts_at ? String(body.starts_at) : nowIso,
+    expires_at: body.expires_at ? String(body.expires_at) : null,
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+
+  const db = getDb();
+  if (!Array.isArray(db.platformNotifications)) db.platformNotifications = [];
+  db.platformNotifications.unshift(record);
+  saveDb(db);
+  await mirrorNotificationToSupabase('POST', record);
+  return res.status(201).json({ success: true, notification: record });
+});
+
+app.put('/api/admin/notifications/:id', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const db = getDb();
+  if (!Array.isArray(db.platformNotifications)) db.platformNotifications = [];
+  const id = String(req.params.id || '').trim();
+  const idx = db.platformNotifications.findIndex((n: PlatformNotificationRecord) => n.id === id);
+  const sbRows = idx === -1 ? await fetchSupabaseAdminNotifications() : null;
+  const existing = idx !== -1
+    ? db.platformNotifications[idx]
+    : sbRows?.find((n) => n.id === id);
+  if (!existing) {
+    return res.status(404).json({ success: false, error: 'Notification not found.' });
+  }
+  const body = req.body || {};
+  const nextActionUrl =
+    body.action_url !== undefined
+      ? (String(body.action_url || '').trim() ? sanitizeAdminRedirectUrl(String(body.action_url || '').trim()) || null : null)
+      : existing.action_url;
+  const updated: PlatformNotificationRecord = {
+    ...existing,
+    title: body.title !== undefined ? String(body.title || '').trim().slice(0, 140) : existing.title,
+    message: body.message !== undefined ? String(body.message || '').trim().slice(0, 1000) : existing.message,
+    action_url: nextActionUrl,
+    priority: ['normal', 'important', 'urgent'].includes(body.priority) ? body.priority : existing.priority,
+    target_audience: ['all', 'logged_in'].includes(body.target_audience) ? body.target_audience : existing.target_audience,
+    is_active: body.is_active !== undefined ? Boolean(body.is_active) : existing.is_active,
+    starts_at: body.starts_at !== undefined ? String(body.starts_at || existing.starts_at) : existing.starts_at,
+    expires_at: body.expires_at !== undefined ? (body.expires_at ? String(body.expires_at) : null) : existing.expires_at,
+    updated_at: new Date().toISOString()
+  };
+  if (!updated.message) {
+    return res.status(400).json({ success: false, error: 'Message text cannot be empty.' });
+  }
+  if (idx !== -1) db.platformNotifications[idx] = updated;
+  else db.platformNotifications.unshift(updated);
+  saveDb(db);
+  await mirrorNotificationToSupabase('PATCH', updated);
+  return res.json({ success: true, notification: updated });
+});
+
+app.delete('/api/admin/notifications', verifyAdminAuth, async (_req, res) => {
+  setNoStoreHeaders(res);
+  const db = getDb();
+  const clearedCount = Array.isArray(db.platformNotifications) ? db.platformNotifications.length : 0;
+  db.platformNotifications = [];
+  db.notifications = [];
+  saveDb(db);
+  await mirrorNotificationToSupabase('CLEAR_ALL');
+  return res.json({ success: true, clearedCount });
+});
+
+app.delete('/api/admin/notifications/:id', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const db = getDb();
+  if (!Array.isArray(db.platformNotifications)) db.platformNotifications = [];
+  const id = String(req.params.id || '').trim();
+  const next = db.platformNotifications.filter((n: PlatformNotificationRecord) => n.id !== id);
+  db.platformNotifications = next;
+  saveDb(db);
+  await mirrorNotificationToSupabase('DELETE', undefined, id);
+  return res.json({ success: true, deletedId: id });
+});
+
+// ----------------------------------------------------------------------------
+// ADMIN V2: SETTINGS, COMPARE DATASET CONFIG, TEST ALERTS & DELIVERY LOGS
+// ----------------------------------------------------------------------------
+
+app.get('/api/admin/settings', verifyAdminAuth, (_req, res) => {
+  const db = getDb();
+  const settings: AdminAlertSettings = { ...createDefaultAdminSettings(), ...(db.adminSettings || {}) };
+  return res.json({ success: true, settings });
+});
+
+app.put('/api/admin/settings', verifyAdminAuth, (req, res) => {
+  const db = getDb();
+  const current: AdminAlertSettings = { ...createDefaultAdminSettings(), ...(db.adminSettings || {}) };
+  const body = req.body || {};
+  const next: AdminAlertSettings = {
+    ...current,
+    admin_whatsapp_number:
+      body.admin_whatsapp_number !== undefined
+        ? String(body.admin_whatsapp_number || '').trim().slice(0, 40)
+        : current.admin_whatsapp_number,
+    admin_email:
+      body.admin_email !== undefined
+        ? String(body.admin_email || '').trim().slice(0, 160)
+        : current.admin_email,
+    alerts_enabled: body.alerts_enabled !== undefined ? Boolean(body.alerts_enabled) : current.alerts_enabled,
+    whatsapp_alerts_enabled:
+      body.whatsapp_alerts_enabled !== undefined
+        ? Boolean(body.whatsapp_alerts_enabled)
+        : current.whatsapp_alerts_enabled,
+    email_alerts_enabled:
+      body.email_alerts_enabled !== undefined ? Boolean(body.email_alerts_enabled) : current.email_alerts_enabled,
+    student_email_alerts_enabled:
+      body.student_email_alerts_enabled !== undefined
+        ? Boolean(body.student_email_alerts_enabled)
+        : current.student_email_alerts_enabled,
+    whatsapp_provider: ['meta', 'twilio', 'callmebot'].includes(body.whatsapp_provider)
+      ? body.whatsapp_provider
+      : current.whatsapp_provider,
+    compare_featured_pairs: Array.isArray(body.compare_featured_pairs)
+      ? body.compare_featured_pairs.slice(0, 50)
+      : current.compare_featured_pairs,
+    compare_attributes: Array.isArray(body.compare_attributes)
+      ? body.compare_attributes.slice(0, 50)
+      : current.compare_attributes,
+    updated_at: new Date().toISOString()
+  };
+  db.adminSettings = next;
+  saveDb(db);
+  return res.json({ success: true, settings: next });
+});
+
+app.post('/api/admin/alerts/test', verifyAdminAuth, async (req, res) => {
+  const db = getDb();
+  const settings: AdminAlertSettings = { ...createDefaultAdminSettings(), ...(db.adminSettings || {}) };
+  const targetWhatsapp = String(req.body?.admin_whatsapp_number || settings.admin_whatsapp_number || '').trim();
+  const targetEmail = String(req.body?.admin_email || settings.admin_email || '').trim();
+  const provider = ['meta', 'twilio', 'callmebot'].includes(req.body?.whatsapp_provider)
+    ? req.body.whatsapp_provider
+    : settings.whatsapp_provider;
+
+  const message = `UniKhoj Admin Panel Test Alert (${new Date().toISOString()}). Your document verification alerts are active.`;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="background:#0f172a;color:#ffffff;padding:16px 20px;"><strong>UniKhoj Admin — Test Alert</strong></div>
+      <div style="padding:20px;color:#1e293b;font-size:14px;">
+        <p>${escapeAlertHtml(message)}</p>
+      </div>
+    </div>`;
+
+  const [waResult, emailResult] = await Promise.all([
+    dispatchWhatsAppAlert({ recipient: targetWhatsapp, provider, messageText: message }),
+    dispatchAdminEmailAlert({
+      to: targetEmail,
+      subject: '[UniKhoj Admin] Test WhatsApp & Email Alert Verification',
+      text: message,
+      html
+    })
+  ]);
+
+  const waLog = appendNotificationLog(db, {
+    document_id: null,
+    event_type: 'test_alert',
+    channel: 'whatsapp',
+    recipient: waResult.recipient,
+    provider: waResult.provider,
+    status: waResult.status,
+    error_message: waResult.error_message || null
+  });
+  const emailLog = appendNotificationLog(db, {
+    document_id: null,
+    event_type: 'test_alert',
+    channel: 'email',
+    recipient: emailResult.recipient,
+    provider: emailResult.provider,
+    status: emailResult.status,
+    error_message: emailResult.error_message || null
+  });
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    results: [waResult, emailResult],
+    logs: [waLog, emailLog]
+  });
+});
+
+app.get('/api/admin/notification-logs', verifyAdminAuth, (req, res) => {
+  const db = getDb();
+  const logs: NotificationDeliveryLog[] = Array.isArray(db.notificationLogs) ? db.notificationLogs : [];
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || ADMIN_PAGE_SIZE));
+  const { pageItems, safePage, totalPages, totalItems } = paginateItems(logs, page, limit);
+  return res.json({
+    success: true,
+    logs: pageItems,
+    page: safePage,
+    totalPages,
+    totalItems
+  });
 });
 
 /**
@@ -5160,7 +6673,7 @@ app.get('/api/admin/admissions', verifyAdminAuth, (req, res) => {
 app.post('/api/admin/admissions', verifyAdminAuth, (req, res) => {
   const db = getDb();
   const newApp = {
-    id: `ADM-2026-${Math.floor(100 + Math.random() * 900)}`,
+    id: `ADM-2027-${Math.floor(100 + Math.random() * 900)}`,
     ...req.body,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -5354,6 +6867,883 @@ app.get('/api/admin/activity/summary', verifyAdminAuth, (req, res) => {
     events: events.slice(0, 500),
     summary,
     crmAnalytics
+  });
+});
+
+// =========================================================================
+// HIGH-PRECISION STUDENT BEHAVIOR TRACKING & ADMIN ANALYTICS ENGINE
+// =========================================================================
+const MAX_STUDENT_ACTIVITY_LOGS = 5000;
+const analyticsBatchRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkAnalyticsBatchRateLimit(ip: string): boolean {
+  const now = Date.now();
+  if (analyticsBatchRateMap.size > 2000) {
+    for (const [k, v] of analyticsBatchRateMap.entries()) {
+      if (v.resetAt <= now) analyticsBatchRateMap.delete(k);
+    }
+  }
+  const entry = analyticsBatchRateMap.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    analyticsBatchRateMap.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 90) return false;
+  entry.count += 1;
+  return true;
+}
+
+function sanitizeAnalyticsSessionId(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 120);
+}
+
+function sanitizeBehaviorEventType(raw?: unknown): BehaviorEventType | null {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'page_view' || s === 'click' || s === 'search' || s === 'dwell_time' || s === 'lead_submit') return s;
+  return null;
+}
+
+function sanitizeAnalyticsDateRange(raw?: unknown): AnalyticsDateRange {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'today' || s === '7d' || s === '30d' || s === 'all') return s;
+  return '30d';
+}
+
+function sanitizeFlatRecord(raw: unknown, maxKeys = 10): Record<string, string | number | boolean> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, maxKeys)) {
+    const safeKey = String(k).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40);
+    if (!safeKey) continue;
+    if (typeof v === 'string') out[safeKey] = v.trim().slice(0, 160);
+    else if (typeof v === 'number' && Number.isFinite(v)) out[safeKey] = v;
+    else if (typeof v === 'boolean') out[safeKey] = v;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function stitchSessionInDb(
+  db: any,
+  params: {
+    sessionId?: string;
+    userId?: string;
+    leadId?: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+  }
+): number {
+  if (!Array.isArray(db.studentActivityLogs)) db.studentActivityLogs = [];
+  const cleanSid = sanitizeAnalyticsSessionId(params.sessionId);
+  const cleanEmail = params.email ? String(params.email).trim().toLowerCase() : '';
+  const cleanPhone10 = normalizePhoneKey(params.phone);
+  if (!cleanSid && !cleanEmail && !cleanPhone10) return 0;
+
+  let stitchedCount = 0;
+  for (const log of db.studentActivityLogs as BehaviorActivityLog[]) {
+    if (!log) continue;
+    const matchSid = Boolean(cleanSid && log.session_id === cleanSid);
+    const matchEmail = Boolean(cleanEmail && String(log.student_email || '').trim().toLowerCase() === cleanEmail);
+    const matchPhone = Boolean(cleanPhone10 && normalizePhoneKey(log.student_phone) === cleanPhone10);
+    if (!matchSid && !matchEmail && !matchPhone) continue;
+
+    let touched = false;
+    if (params.userId && !log.user_id) { log.user_id = params.userId; touched = true; }
+    if (params.leadId && !log.lead_id) { log.lead_id = params.leadId; touched = true; }
+    if (params.name && !log.student_name) { log.student_name = params.name.slice(0, 140); touched = true; }
+    if (cleanEmail && !log.student_email) { log.student_email = cleanEmail; touched = true; }
+    if (params.phone && !log.student_phone) { log.student_phone = params.phone.slice(0, 32); touched = true; }
+    if (touched) stitchedCount += 1;
+  }
+  return stitchedCount;
+}
+
+/**
+ * Exact 16-column mapper matching live public.student_activity_logs schema:
+ * session_id, user_id, lead_id, student_name, student_email, student_phone,
+ * event_type, page_path, entity_type, entity_id, entity_name, search_query,
+ * results_count, dwell_seconds (0-7200), metadata, created_at
+ */
+function toSupabaseActivityRow(entry: BehaviorActivityLog) {
+  const baseMeta: Record<string, unknown> =
+    entry.metadata && typeof entry.metadata === 'object' && !Array.isArray(entry.metadata)
+      ? { ...entry.metadata }
+      : {};
+  if (entry.filters && typeof entry.filters === 'object' && !baseMeta.filters) {
+    baseMeta.filters = entry.filters;
+  }
+  const safeDwell =
+    entry.event_type === 'dwell_time' && entry.dwell_seconds !== null && entry.dwell_seconds !== undefined
+      ? Math.min(7200, Math.max(0, Math.round(Number(entry.dwell_seconds) || 0)))
+      : null;
+  const rawResultsCount = entry.results_count ?? entry.result_count;
+  const safeResultsCount =
+    entry.event_type === 'search' && rawResultsCount !== null && rawResultsCount !== undefined && Number.isFinite(Number(rawResultsCount))
+      ? Math.max(0, Math.min(10000, Math.round(Number(rawResultsCount))))
+      : null;
+
+  return {
+    session_id: entry.session_id,
+    user_id: entry.user_id ?? null,
+    lead_id: entry.lead_id ?? null,
+    student_name: entry.student_name ?? null,
+    student_email: entry.student_email ?? null,
+    student_phone: entry.student_phone ?? null,
+    event_type: entry.event_type,
+    page_path: entry.page_path || '/',
+    entity_type: entry.entity_type ?? null,
+    entity_id: entry.entity_id ?? null,
+    entity_name: entry.entity_name ?? null,
+    search_query: entry.search_query ?? null,
+    results_count: safeResultsCount,
+    dwell_seconds: safeDwell,
+    metadata: Object.keys(baseMeta).length > 0 ? baseMeta : {},
+    created_at: entry.created_at
+  };
+}
+
+function getSupabaseAnalyticsServiceConfig(): { url: string; key: string } | null {
+  const sbCfg = resolveSupabaseServerConfig();
+  if (!sbCfg?.url || !sbCfg?.serviceRoleKey) return null;
+  return { url: sbCfg.url.replace(/\/+$/, ''), key: sbCfg.serviceRoleKey };
+}
+
+async function mirrorActivityLogsToSupabase(entries: BehaviorActivityLog[]): Promise<void> {
+  if (!entries.length) return;
+  const cfg = getSupabaseAnalyticsServiceConfig();
+  if (!cfg) return;
+  try {
+    const headers = buildSupabaseRestHeaders(cfg.key, {
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal'
+    });
+    await fetch(`${cfg.url}/rest/v1/student_activity_logs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(entries.map(toSupabaseActivityRow))
+    });
+  } catch {
+    // Non-blocking best-effort mirror
+  }
+}
+
+/**
+ * Identity stitching strictly via Supabase RPC `stitch_student_session`
+ * (NO direct UPDATE on student_activity_logs, honoring strict RLS).
+ */
+async function callStitchStudentSessionRpc(params: {
+  sessionId?: string;
+  userId?: string;
+  leadId?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+}): Promise<boolean> {
+  const cfg = getSupabaseAnalyticsServiceConfig();
+  const cleanSid = sanitizeAnalyticsSessionId(params.sessionId);
+  if (!cfg || !cleanSid) return false;
+  try {
+    const headers = buildSupabaseRestHeaders(cfg.key, {
+      'Content-Type': 'application/json'
+    });
+    const res = await fetch(`${cfg.url}/rest/v1/rpc/stitch_student_session`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        p_session_id: cleanSid,
+        p_user_id: params.userId ?? null,
+        p_lead_id: params.leadId ?? null,
+        p_student_name: params.name ? String(params.name).slice(0, 140) : null,
+        p_student_email: params.email ? String(params.email).trim().toLowerCase() : null,
+        p_student_phone: params.phone ? String(params.phone).slice(0, 32) : null
+      })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function getRangeCutoffIso(range: AnalyticsDateRange): string | null {
+  if (range === 'all') return null;
+  const now = new Date();
+  if (range === 'today') {
+    now.setHours(0, 0, 0, 0);
+    return now.toISOString();
+  }
+  const days = range === '7d' ? 7 : 30;
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+async function fetchSupabaseLogsSince(range: AnalyticsDateRange, extraFilter = ''): Promise<BehaviorActivityLog[] | null> {
+  const cfg = getSupabaseAnalyticsServiceConfig();
+  if (!cfg) return null;
+  try {
+    const headers = buildSupabaseRestHeaders(cfg.key);
+    const cutoff = getRangeCutoffIso(range);
+    const qs = new URLSearchParams({
+      select: 'id,session_id,user_id,lead_id,student_name,student_email,student_phone,event_type,page_path,entity_type,entity_id,entity_name,search_query,results_count,dwell_seconds,metadata,created_at',
+      order: 'created_at.desc',
+      limit: '2000'
+    });
+    if (cutoff) qs.set('created_at', `gte.${cutoff}`);
+    const url = `${cfg.url}/rest/v1/student_activity_logs?${qs.toString()}${extraFilter}`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return null;
+    return rows as BehaviorActivityLog[];
+  } catch {
+    return null;
+  }
+}
+
+async function fetchSupabaseAllTimeViews(): Promise<{
+  studentSummary: any[];
+  topEntities: any[];
+  topSearches: any[];
+} | null> {
+  const cfg = getSupabaseAnalyticsServiceConfig();
+  if (!cfg) return null;
+  try {
+    const headers = buildSupabaseRestHeaders(cfg.key);
+    const [sumRes, entRes, searchRes] = await Promise.all([
+      fetch(`${cfg.url}/rest/v1/analytics_student_summary?select=*&limit=1000`, { headers }),
+      fetch(`${cfg.url}/rest/v1/analytics_top_entities?select=*&limit=200`, { headers }),
+      fetch(`${cfg.url}/rest/v1/analytics_top_searches?select=*&limit=200`, { headers })
+    ]);
+    if (!sumRes.ok || !entRes.ok || !searchRes.ok) return null;
+    const [studentSummary, topEntities, topSearches] = await Promise.all([
+      sumRes.json(),
+      entRes.json(),
+      searchRes.json()
+    ]);
+    return {
+      studentSummary: Array.isArray(studentSummary) ? studentSummary : [],
+      topEntities: Array.isArray(topEntities) ? topEntities : [],
+      topSearches: Array.isArray(topSearches) ? topSearches : []
+    };
+  } catch {
+    return null;
+  }
+}
+
+function mapViewStudentSummaryRow(row: any): StudentDirectoryRow {
+  const clicks = Number(row.total_clicks ?? row.clicks ?? 0);
+  const pageViews = Number(row.total_page_views ?? row.page_views ?? 0);
+  const searches = Number(row.total_searches ?? row.searches ?? 0);
+  const dwellSeconds = Number(row.total_dwell_seconds ?? row.dwell_seconds ?? 0);
+  const totalEvents = Number(row.total_events ?? (clicks + pageViews + searches));
+  const sessions = Number(row.session_count ?? row.sessions ?? 1);
+  const repeatVisits = Math.max(0, sessions - 1);
+  const scoreCalc = calculateInterestScore({
+    clicks,
+    pageViews,
+    searches,
+    dwellSeconds,
+    repeatVisits,
+    hasCtaClick: Boolean(row.has_lead_submit || row.lead_id)
+  });
+  const key = buildStudentKeyFromIdentity({
+    userId: row.user_id || null,
+    leadId: row.lead_id || null,
+    email: row.student_email || null,
+    phone: row.student_phone || null,
+    sessionId: row.session_id || null
+  });
+  return {
+    studentKey: row.student_key || key,
+    name: String(row.student_name || row.student_email || row.student_phone || `Visitor ${String(row.session_id || '').slice(0, 6)}`),
+    email: row.student_email || null,
+    phone: row.student_phone || null,
+    source: row.lead_id ? 'lead' : row.user_id ? 'student' : 'anonymous',
+    leadId: row.lead_id || null,
+    userId: row.user_id || null,
+    interestScore: Number(row.interest_score ?? scoreCalc.score),
+    intentLevel: (row.intent_level as StudentIntentLevel) || scoreCalc.intentLevel,
+    totalEvents,
+    totalClicks: clicks,
+    totalSearches: searches,
+    totalDwellSeconds: dwellSeconds,
+    topInterest: String(row.top_interest || row.top_entity || 'Portal Browsing'),
+    lastActiveAt: row.last_active_at || row.last_seen_at || null,
+    hasPendingVerification: Boolean(row.has_pending_verification)
+  };
+}
+
+function countPendingVerifications(db: any): number {
+  const docs = Array.isArray(db.documentSubmissions) ? db.documentSubmissions : [];
+  return docs.filter((d: any) => {
+    const st = String(d?.status || '').toLowerCase();
+    return st === 'pending' || st === 'needs_review' || st === 'submitted';
+  }).length;
+}
+
+function buildStudentIdentitiesFromDb(db: any): StudentIdentityRef[] {
+  const map = new Map<string, StudentIdentityRef>();
+  const pendingEmails = new Set<string>();
+  const pendingPhones = new Set<string>();
+  const pendingLeadIds = new Set<string>();
+  const pendingUserIds = new Set<string>();
+
+  for (const d of Array.isArray(db.documentSubmissions) ? db.documentSubmissions : []) {
+    const st = String(d?.status || '').toLowerCase();
+    if (st !== 'pending' && st !== 'needs_review' && st !== 'submitted') continue;
+    if (d?.studentEmail) pendingEmails.add(String(d.studentEmail).trim().toLowerCase());
+    if (d?.studentPhone) {
+      const p10 = normalizePhoneKey(d.studentPhone);
+      if (p10) pendingPhones.add(p10);
+    }
+    if (d?.leadId) pendingLeadIds.add(String(d.leadId));
+    if (d?.userId) pendingUserIds.add(String(d.userId));
+  }
+
+  for (const u of Array.isArray(db.users) ? db.users : []) {
+    if (!u || !u.id) continue;
+    const email = u.email ? String(u.email).trim().toLowerCase() : null;
+    const phone = u.phone ? String(u.phone).trim() : null;
+    const phone10 = normalizePhoneKey(phone);
+    const key = buildStudentKeyFromIdentity({ userId: u.id, email, phone });
+    const hasPending =
+      pendingUserIds.has(String(u.id)) ||
+      (email ? pendingEmails.has(email) : false) ||
+      (phone10 ? pendingPhones.has(phone10) : false);
+    map.set(key, {
+      key,
+      userId: String(u.id),
+      leadId: null,
+      name: String(u.fullName || u.name || email || 'Student').trim(),
+      email,
+      phone,
+      source: 'student',
+      hasPendingVerification: hasPending
+    });
+  }
+
+  for (const l of Array.isArray(db.leads) ? db.leads : []) {
+    if (!l || !l.id) continue;
+    const email = l.email ? String(l.email).trim().toLowerCase() : null;
+    const phone = l.phone ? String(l.phone).trim() : null;
+    const phone10 = normalizePhoneKey(phone);
+    const linkedUser = (Array.isArray(db.users) ? db.users : []).find((u: any) => {
+      if (!u) return false;
+      if (email && String(u.email || '').trim().toLowerCase() === email) return true;
+      if (phone10 && normalizePhoneKey(u.phone) === phone10) return true;
+      return false;
+    });
+    const key = buildStudentKeyFromIdentity({
+      userId: linkedUser?.id || null,
+      leadId: String(l.id),
+      email,
+      phone
+    });
+    const existing = map.get(key);
+    const hasPending =
+      Boolean(existing?.hasPendingVerification) ||
+      pendingLeadIds.has(String(l.id)) ||
+      (email ? pendingEmails.has(email) : false) ||
+      (phone10 ? pendingPhones.has(phone10) : false) ||
+      String(l.verificationStatus || '').toLowerCase() === 'pending';
+
+    map.set(key, {
+      key,
+      userId: linkedUser?.id || existing?.userId || null,
+      leadId: String(l.id),
+      name: String(l.name || existing?.name || email || 'Lead').trim(),
+      email: email || existing?.email || null,
+      phone: phone || existing?.phone || null,
+      source: 'lead',
+      hasPendingVerification: hasPending
+    });
+  }
+
+  return Array.from(map.values());
+}
+
+/**
+ * POST /api/activity/batch
+ * Lightweight batched ingestion for page_view, click, search, and dwell_time events.
+ */
+app.post('/api/activity/batch', async (req, res) => {
+  setNoStoreHeaders(res);
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  if (!checkAnalyticsBatchRateLimit(ip)) {
+    return res.status(429).json({ success: false, error: 'Too many analytics requests.' });
+  }
+
+  const body = req.body || {};
+  const sessionId = sanitizeAnalyticsSessionId(body.sessionId);
+  const rawEvents = Array.isArray(body.events) ? body.events.slice(0, 30) : [];
+  if (!sessionId || rawEvents.length === 0) {
+    return res.status(400).json({ success: false, error: 'sessionId and non-empty events array are required.' });
+  }
+
+  const db = getDb();
+  if (!Array.isArray(db.studentActivityLogs)) db.studentActivityLogs = [];
+
+  // Derive authenticated student identity strictly from server-verified session
+  const auth = await resolveAuthenticatedStudentOrOwner(req, '');
+  let resolvedUserId: string | null = null;
+  let resolvedName: string | null = null;
+  let resolvedEmail: string | null = null;
+  let resolvedPhone: string | null = null;
+  let resolvedLeadId: string | null = null;
+
+  if (auth.authorized && !auth.isOwner) {
+    const matchedUser = (db.users || []).find((u: any) => {
+      if (!u) return false;
+      if (auth.userId && u.id === auth.userId) return true;
+      if (auth.email && normalizeEmailKey(String(u.email || '')) === auth.email) return true;
+      return false;
+    });
+    resolvedUserId = matchedUser?.id || auth.userId || null;
+    resolvedName = matchedUser?.fullName || matchedUser?.name || null;
+    resolvedEmail = matchedUser?.email ? String(matchedUser.email).trim().toLowerCase() : (auth.email || null);
+    resolvedPhone = matchedUser?.phone ? String(matchedUser.phone).trim() : null;
+  }
+
+  // Also check if this session was previously stitched to a lead or user
+  const priorStitched = (db.studentActivityLogs as BehaviorActivityLog[]).find(
+    (l) => l && l.session_id === sessionId && (l.user_id || l.lead_id)
+  );
+  if (!resolvedUserId && priorStitched?.user_id) resolvedUserId = priorStitched.user_id;
+  if (!resolvedLeadId && priorStitched?.lead_id) resolvedLeadId = priorStitched.lead_id;
+  if (!resolvedName && priorStitched?.student_name) resolvedName = priorStitched.student_name;
+  if (!resolvedEmail && priorStitched?.student_email) resolvedEmail = priorStitched.student_email;
+  if (!resolvedPhone && priorStitched?.student_phone) resolvedPhone = priorStitched.student_phone;
+
+  if (!resolvedLeadId && (resolvedEmail || resolvedPhone)) {
+    const p10 = normalizePhoneKey(resolvedPhone);
+    const leadMatch = (db.leads || []).find((l: any) => {
+      if (!l) return false;
+      if (p10 && normalizePhoneKey(l.phone) === p10) return true;
+      if (resolvedEmail && String(l.email || '').trim().toLowerCase() === resolvedEmail) return true;
+      return false;
+    });
+    if (leadMatch) {
+      resolvedLeadId = String(leadMatch.id);
+      if (!resolvedName && leadMatch.name) resolvedName = String(leadMatch.name);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const acceptedEntries: BehaviorActivityLog[] = [];
+
+  for (const raw of rawEvents) {
+    if (!raw || typeof raw !== 'object') continue;
+    const eventType = sanitizeBehaviorEventType((raw as any).event_type);
+    if (!eventType) continue;
+    const pagePath = String((raw as any).page_path || '/').trim().slice(0, 200) || '/';
+    if (pagePath.startsWith('/admin')) continue;
+
+    const dwellRaw = Number((raw as any).dwell_seconds);
+    const dwellSeconds =
+      eventType === 'dwell_time' && Number.isFinite(dwellRaw)
+        ? Math.min(7200, Math.max(0, Math.round(dwellRaw)))
+        : null;
+    if (eventType === 'dwell_time' && !dwellSeconds) continue;
+
+    const resultsCountRaw = (raw as any).results_count ?? (raw as any).result_count;
+    const resultsCount =
+      eventType === 'search' && resultsCountRaw !== null && resultsCountRaw !== undefined && Number.isFinite(Number(resultsCountRaw))
+        ? Math.max(0, Math.min(10000, Math.round(Number(resultsCountRaw))))
+        : null;
+
+    const createdAtRaw = (raw as any).created_at;
+    const createdAtParsed = createdAtRaw ? new Date(String(createdAtRaw)) : null;
+    const createdAt =
+      createdAtParsed && Number.isFinite(createdAtParsed.getTime()) && Math.abs(Date.now() - createdAtParsed.getTime()) < 86_400_000
+        ? createdAtParsed.toISOString()
+        : nowIso;
+
+    const rawMetaObj =
+      (raw as any).metadata && typeof (raw as any).metadata === 'object' && !Array.isArray((raw as any).metadata)
+        ? { ...((raw as any).metadata as Record<string, unknown>) }
+        : {};
+    const flatFilters = sanitizeFlatRecord((raw as any).filters ?? rawMetaObj.filters, 10);
+    const baseMeta = sanitizeFlatRecord(rawMetaObj, 8) || {};
+    const combinedMeta: Record<string, unknown> | null =
+      flatFilters ? { ...baseMeta, filters: flatFilters } : (Object.keys(baseMeta).length > 0 ? baseMeta : null);
+
+    acceptedEntries.push({
+      id: `bal-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      session_id: sessionId,
+      user_id: resolvedUserId,
+      lead_id: resolvedLeadId,
+      student_name: resolvedName,
+      student_email: resolvedEmail,
+      student_phone: resolvedPhone,
+      event_type: eventType,
+      page_path: pagePath,
+      entity_type: (raw as any).entity_type ? String((raw as any).entity_type).trim().slice(0, 60) : null,
+      entity_id: (raw as any).entity_id ? String((raw as any).entity_id).trim().slice(0, 120) : null,
+      entity_name: (raw as any).entity_name ? String((raw as any).entity_name).trim().slice(0, 180) : null,
+      search_query: (raw as any).search_query ? String((raw as any).search_query).trim().slice(0, 180) : null,
+      results_count: resultsCount,
+      dwell_seconds: dwellSeconds,
+      filters: flatFilters,
+      metadata: combinedMeta,
+      created_at: createdAt
+    });
+  }
+
+  if (acceptedEntries.length === 0) {
+    return res.status(200).json({ success: true, accepted: 0 });
+  }
+
+  db.studentActivityLogs.unshift(...acceptedEntries);
+  if (db.studentActivityLogs.length > MAX_STUDENT_ACTIVITY_LOGS) {
+    db.studentActivityLogs = db.studentActivityLogs.slice(0, MAX_STUDENT_ACTIVITY_LOGS);
+  }
+
+  if (resolvedUserId || resolvedLeadId) {
+    stitchSessionInDb(db, {
+      sessionId,
+      userId: resolvedUserId || undefined,
+      leadId: resolvedLeadId || undefined,
+      name: resolvedName || undefined,
+      email: resolvedEmail || undefined,
+      phone: resolvedPhone || undefined
+    });
+  }
+
+  saveDb(db);
+
+  // Best-effort mirror to live Supabase public.student_activity_logs (exact 16 columns)
+  void mirrorActivityLogsToSupabase(acceptedEntries);
+
+  return res.status(201).json({ success: true, accepted: acceptedEntries.length });
+});
+
+/**
+ * POST /api/activity/stitch
+ * Retroactively links an anonymous session_id to a verified user session or submitted lead.
+ */
+app.post('/api/activity/stitch', async (req, res) => {
+  setNoStoreHeaders(res);
+  const { sessionId, leadId, name, email, phone } = req.body || {};
+  const cleanSid = sanitizeAnalyticsSessionId(sessionId);
+  if (!cleanSid) {
+    return res.status(400).json({ success: false, error: 'sessionId is required.' });
+  }
+
+  const db = getDb();
+  const auth = await resolveAuthenticatedStudentOrOwner(req, '');
+
+  let verifiedUserId: string | undefined;
+  let resolvedName: string | undefined;
+  let resolvedEmail: string | undefined;
+  let resolvedPhone: string | undefined;
+  let verifiedLeadId: string | undefined;
+
+  if (auth.authorized && !auth.isOwner) {
+    const matchedUser = (db.users || []).find((u: any) => {
+      if (!u) return false;
+      if (auth.userId && u.id === auth.userId) return true;
+      if (auth.email && normalizeEmailKey(String(u.email || '')) === auth.email) return true;
+      return false;
+    });
+    verifiedUserId = matchedUser?.id || auth.userId;
+    resolvedName = matchedUser?.fullName || matchedUser?.name;
+    resolvedEmail = matchedUser?.email ? String(matchedUser.email).trim().toLowerCase() : auth.email;
+    resolvedPhone = matchedUser?.phone ? String(matchedUser.phone).trim() : undefined;
+  }
+
+  if (leadId) {
+    const cleanLeadId = String(leadId).trim();
+    const matchedLead = (db.leads || []).find((l: any) => l && String(l.id) === cleanLeadId);
+    if (matchedLead) {
+      verifiedLeadId = String(matchedLead.id);
+      if (!resolvedName && matchedLead.name) resolvedName = String(matchedLead.name);
+      if (!resolvedEmail && matchedLead.email) resolvedEmail = String(matchedLead.email).trim().toLowerCase();
+      if (!resolvedPhone && matchedLead.phone) resolvedPhone = String(matchedLead.phone).trim();
+    }
+  }
+
+  // Only allow caller-supplied name/email/phone when verified lead or user wasn't matched
+  // to avoid spoofing another student's identity
+  if (!verifiedUserId && !verifiedLeadId) {
+    return res.status(200).json({ success: true, stitchedCount: 0, ignored: true });
+  }
+
+  const stitchedCount = stitchSessionInDb(db, {
+    sessionId: cleanSid,
+    userId: verifiedUserId,
+    leadId: verifiedLeadId,
+    name: resolvedName || (name ? String(name).trim().slice(0, 140) : undefined),
+    email: resolvedEmail || (email ? String(email).trim().toLowerCase() : undefined),
+    phone: resolvedPhone || (phone ? String(phone).trim().slice(0, 32) : undefined)
+  });
+
+  if (stitchedCount > 0) saveDb(db);
+
+  // Stitch in Supabase strictly via RPC `stitch_student_session` (no direct UPDATE)
+  const rpcStitched = await callStitchStudentSessionRpc({
+    sessionId: cleanSid,
+    userId: verifiedUserId,
+    leadId: verifiedLeadId,
+    name: resolvedName || (name ? String(name).trim().slice(0, 140) : undefined),
+    email: resolvedEmail || (email ? String(email).trim().toLowerCase() : undefined),
+    phone: resolvedPhone || (phone ? String(phone).trim().slice(0, 32) : undefined)
+  });
+
+  return res.json({ success: true, stitchedCount, rpcStitched });
+});
+
+/**
+ * GET /api/admin/analytics/macro
+ * Overall website intelligence: clickable KPIs, most clicked, searches & zero-results, dwell hotspots.
+ */
+app.get('/api/admin/analytics/macro', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const range = sanitizeAnalyticsDateRange(req.query.range);
+  const db = getDb();
+  const totalLeads = Array.isArray(db.leads) ? db.leads.length : 0;
+  const pendingVerifications = countPendingVerifications(db);
+
+  // For "All Time", prefer pre-built Supabase views via SUPABASE_SERVICE_ROLE_KEY
+  if (range === 'all') {
+    const views = await fetchSupabaseAllTimeViews();
+    if (views && (views.studentSummary.length > 0 || views.topEntities.length > 0 || views.topSearches.length > 0)) {
+      const uniClicks: Array<{ label: string; count: number; entityType?: string }> = [];
+      const courseClicks: Array<{ label: string; count: number; entityType?: string }> = [];
+      const scholarshipClicks: Array<{ label: string; count: number; entityType?: string }> = [];
+      const ctaClicks: Array<{ label: string; count: number; entityType?: string }> = [];
+      const dwellHotspots = [];
+
+      for (const row of views.topEntities) {
+        const label = String(row.entity_name || row.page_path || 'Entity');
+        const count = Number(row.total_clicks ?? row.click_count ?? row.interaction_count ?? row.views ?? 0);
+        const eType = String(row.entity_type || '').toLowerCase();
+        if (count > 0) {
+          if (eType.includes('cta') || eType.includes('lead')) ctaClicks.push({ label, count, entityType: eType });
+          else if (eType.includes('scholar')) scholarshipClicks.push({ label, count, entityType: 'scholarship' });
+          else if (eType.includes('course') || eType.includes('program')) courseClicks.push({ label, count, entityType: 'course' });
+          else if (eType.includes('university') || eType.includes('campus')) uniClicks.push({ label, count, entityType: 'university' });
+          else ctaClicks.push({ label, count, entityType: eType || 'action' });
+        }
+        const totalSeconds = Number(row.total_dwell_seconds ?? 0);
+        const visits = Number(row.total_views ?? row.visit_count ?? row.sample_count ?? 1);
+        if (totalSeconds > 0) {
+          dwellHotspots.push({
+            label,
+            pagePath: String(row.page_path || '/'),
+            entityType: eType || undefined,
+            totalSeconds,
+            avgSeconds: Math.round(totalSeconds / Math.max(1, visits)),
+            visits
+          });
+        }
+      }
+
+      const topKeywords = [];
+      const zeroResultQueries = [];
+      for (const row of views.topSearches) {
+        const label = String(row.search_query || row.query || '').trim();
+        if (!label) continue;
+        const count = Number(row.search_count ?? row.count ?? 0);
+        topKeywords.push({ label, count, entityType: 'search' });
+        const zeroCount = Number(row.zero_result_count ?? row.zero_results_count ?? (row.avg_results === 0 ? count : 0));
+        if (zeroCount > 0) {
+          zeroResultQueries.push({ label, count: zeroCount, entityType: 'zero_result' });
+        }
+      }
+
+      const mappedStudents = views.studentSummary.map(mapViewStudentSummaryRow);
+      const totalEvents = mappedStudents.reduce((acc, s) => acc + s.totalEvents, 0);
+      const totalDwellSeconds = mappedStudents.reduce((acc, s) => acc + s.totalDwellSeconds, 0);
+      const highIntentStudents = mappedStudents.filter((s) => s.intentLevel === 'High Intent').length;
+
+      return res.json({
+        success: true,
+        source: 'supabase_views',
+        macro: {
+          range: 'all',
+          kpis: {
+            totalTrackedStudents: mappedStudents.length,
+            totalLeads,
+            pendingVerifications,
+            highIntentStudents,
+            totalEvents,
+            totalDwellSeconds
+          },
+          mostClicked: {
+            universities: uniClicks.sort((a, b) => b.count - a.count).slice(0, 8),
+            courses: courseClicks.sort((a, b) => b.count - a.count).slice(0, 8),
+            scholarships: scholarshipClicks.sort((a, b) => b.count - a.count).slice(0, 8),
+            ctas: ctaClicks.sort((a, b) => b.count - a.count).slice(0, 8)
+          },
+          searches: {
+            topKeywords: topKeywords.sort((a, b) => b.count - a.count).slice(0, 10),
+            topFilters: [],
+            zeroResultQueries: zeroResultQueries.sort((a, b) => b.count - a.count).slice(0, 8)
+          },
+          dwellHotspots: dwellHotspots.sort((a, b) => b.totalSeconds - a.totalSeconds).slice(0, 10)
+        }
+      });
+    }
+  }
+
+  // For Today / 7d / 30d (or fallback when views are empty/unconfigured), query student_activity_logs filtered by created_at
+  const supabaseLogs = await fetchSupabaseLogsSince(range);
+  const logs: BehaviorActivityLog[] =
+    supabaseLogs && supabaseLogs.length > 0
+      ? supabaseLogs
+      : Array.isArray(db.studentActivityLogs)
+      ? db.studentActivityLogs
+      : [];
+
+  const macro = buildMacroAnalytics({
+    logs,
+    range,
+    totalLeads,
+    pendingVerifications
+  });
+
+  return res.json({
+    success: true,
+    source: supabaseLogs && supabaseLogs.length > 0 ? 'supabase_logs' : 'local_store',
+    macro
+  });
+});
+
+/**
+ * GET /api/admin/analytics/students
+ * Searchable, filterable, paginated (20/page) Student Insights Directory.
+ */
+app.get('/api/admin/analytics/students', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const range = sanitizeAnalyticsDateRange(req.query.range);
+  const search = String(req.query.search || '').trim().toLowerCase();
+  const intentFilter = String(req.query.intent || 'All').trim() as 'All' | StudentIntentLevel;
+  const pendingOnly = String(req.query.pendingOnly || '').toLowerCase() === 'true';
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || ADMIN_PAGE_SIZE));
+
+  const db = getDb();
+  const identities = buildStudentIdentitiesFromDb(db);
+  let rows: StudentDirectoryRow[] | null = null;
+  let source = 'local_store';
+
+  if (range === 'all') {
+    const views = await fetchSupabaseAllTimeViews();
+    if (views && views.studentSummary.length > 0) {
+      rows = views.studentSummary.map(mapViewStudentSummaryRow);
+      source = 'supabase_views';
+    }
+  }
+
+  if (!rows) {
+    const supabaseLogs = await fetchSupabaseLogsSince(range);
+    const logs: BehaviorActivityLog[] =
+      supabaseLogs && supabaseLogs.length > 0
+        ? supabaseLogs
+        : Array.isArray(db.studentActivityLogs)
+        ? db.studentActivityLogs
+        : [];
+    if (supabaseLogs && supabaseLogs.length > 0) source = 'supabase_logs';
+    rows = buildStudentDirectory({ logs, identities, range });
+  }
+
+  if (intentFilter !== 'All') {
+    rows = rows.filter((r) => r.intentLevel === intentFilter);
+  }
+  if (pendingOnly) {
+    rows = rows.filter((r) => r.hasPendingVerification);
+  }
+  if (search) {
+    rows = rows.filter((r) => {
+      const hay = `${r.name} ${r.email || ''} ${r.phone || ''} ${r.topInterest} ${r.studentKey}`.toLowerCase();
+      return hay.includes(search);
+    });
+  }
+
+  const { pageItems, safePage, totalPages, totalItems } = paginateItems(rows, page, limit);
+  return res.json({
+    success: true,
+    source,
+    students: pageItems,
+    page: safePage,
+    totalPages,
+    totalItems,
+    limit
+  });
+});
+
+/**
+ * GET /api/admin/analytics/student/:studentKey
+ * Micro 360-degree Student Analytics Profile with paginated chronological timeline (20/page).
+ */
+app.get('/api/admin/analytics/student/:studentKey', verifyAdminAuth, async (req, res) => {
+  setNoStoreHeaders(res);
+  const rawKey = decodeURIComponent(String(req.params.studentKey || '')).trim();
+  if (!rawKey) {
+    return res.status(400).json({ success: false, error: 'studentKey is required.' });
+  }
+
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || ADMIN_PAGE_SIZE));
+
+  const db = getDb();
+  const supabaseLogs = await fetchSupabaseLogsSince('all');
+  const logs: BehaviorActivityLog[] =
+    supabaseLogs && supabaseLogs.length > 0
+      ? supabaseLogs
+      : Array.isArray(db.studentActivityLogs)
+      ? db.studentActivityLogs
+      : [];
+  const identities = buildStudentIdentitiesFromDb(db);
+
+  // Match identity by exact key, leadId, userId, email, or phone
+  const matchedIdentity = identities.find((id) => {
+    if (id.key === rawKey) return true;
+    if (id.leadId && (`lead:${id.leadId}` === rawKey || id.leadId === rawKey)) return true;
+    if (id.userId && (`usr:${id.userId}` === rawKey || id.userId === rawKey)) return true;
+    if (id.email && (`em:${id.email}` === rawKey || id.email === rawKey.toLowerCase())) return true;
+    const rawPhone10 = normalizePhoneKey(rawKey.startsWith('ph:') ? rawKey.slice(3) : rawKey);
+    if (rawPhone10 && id.phone && normalizePhoneKey(id.phone) === rawPhone10) return true;
+    return false;
+  }) || null;
+
+  const targetKey = matchedIdentity?.key || rawKey;
+  const matchEmail = matchedIdentity?.email?.toLowerCase() || (rawKey.startsWith('em:') ? rawKey.slice(3).toLowerCase() : '');
+  const matchPhone10 = normalizePhoneKey(matchedIdentity?.phone || (rawKey.startsWith('ph:') ? rawKey.slice(3) : ''));
+  const matchLeadId = matchedIdentity?.leadId || (rawKey.startsWith('lead:') ? rawKey.slice(5) : '');
+  const matchUserId = matchedIdentity?.userId || (rawKey.startsWith('usr:') ? rawKey.slice(4) : '');
+  const matchSessionId = rawKey.startsWith('sid:') ? rawKey.slice(4) : '';
+
+  const studentLogs = logs.filter((ev) => {
+    if (!ev) return false;
+    if (resolveStudentKeyForLog(ev) === targetKey) return true;
+    if (matchUserId && ev.user_id === matchUserId) return true;
+    if (matchLeadId && ev.lead_id === matchLeadId) return true;
+    if (matchEmail && String(ev.student_email || '').trim().toLowerCase() === matchEmail) return true;
+    if (matchPhone10 && normalizePhoneKey(ev.student_phone) === matchPhone10) return true;
+    if (matchSessionId && ev.session_id === matchSessionId) return true;
+    return false;
+  });
+
+  const fullProfile = buildStudentAnalyticsProfile({
+    studentKey: targetKey,
+    logs: studentLogs,
+    identity: matchedIdentity
+  });
+
+  const { pageItems, safePage, totalPages, totalItems } = paginateItems(fullProfile.timeline, page, limit);
+
+  return res.json({
+    success: true,
+    profile: {
+      ...fullProfile,
+      timeline: pageItems
+    },
+    timelinePage: safePage,
+    timelineTotalPages: totalPages,
+    timelineTotalItems: totalItems,
+    limit
   });
 });
 
@@ -5705,64 +8095,45 @@ app.get('/api/admin/business-config', verifyAdminAuth, (req, res) => {
 });
 
 // Notifications Endpoint
-const DEFAULT_NOTIFICATIONS = [
-  {
-    id: 'notif-1',
-    title: 'SAARC 2026 Admissions Open',
-    category: 'announcement',
-    message: 'NAAC A++ Indian universities have opened dedicated SAARC seats for Nepali students.',
-    timestamp: 'Just now',
-    isRead: false,
-    actionTab: 'universities'
-  },
-  {
-    id: 'notif-2',
-    title: 'COMPEX 2026 Notice Updated',
-    category: 'scholarship',
-    message: 'Embassy of India Kathmandu released the updated engineering & medical quota circular.',
-    timestamp: '2 hours ago',
-    isRead: false,
-    actionTab: 'scholarships'
-  },
-  {
-    id: 'notif-3',
-    title: 'Birgunj Head Office Counseling',
-    category: 'announcement',
-    message: 'UniKhoj Birgunj office offers free in-person document equivalence checks every Sunday-Friday.',
-    timestamp: '1 day ago',
-    isRead: true,
-    actionTab: 'admission'
-  }
-];
+// Zero-Default Live Notifications Feed (returns strictly admin-managed active records)
+app.get('/api/notifications', async (req, res) => {
+  setNoStoreHeaders(res);
+  const db = getDb();
+  const isLoggedIn = String(req.query.loggedIn || '') === '1';
+  const nowMs = Date.now();
+  const sbRows = await fetchSupabaseAdminNotifications();
+  const sourceRows: PlatformNotificationRecord[] =
+    sbRows !== null
+      ? sbRows
+      : Array.isArray(db.platformNotifications)
+      ? db.platformNotifications
+      : [];
 
-app.get('/api/notifications', (req, res) => {
-  const db = getDb() || { notifications: DEFAULT_NOTIFICATIONS };
-  if (!db.notifications) {
-    db.notifications = DEFAULT_NOTIFICATIONS;
-    saveDb(db);
-  }
+  const livePlatformRows = sourceRows
+    .filter((n: PlatformNotificationRecord) => isNotificationCurrentlyActive(n, isLoggedIn, nowMs))
+    .sort((a, b) => new Date(b.created_at || b.starts_at).getTime() - new Date(a.created_at || a.starts_at).getTime());
+
+  const mappedLive = livePlatformRows.map((n) => ({
+    id: n.id,
+    title: n.title || '',
+    category: n.priority === 'urgent' ? 'deadline' : n.priority === 'important' ? 'scholarship' : 'announcement',
+    priority: n.priority,
+    message: n.message,
+    timestamp: n.starts_at || n.created_at || new Date().toISOString(),
+    isRead: false,
+    actionUrl: n.action_url || null,
+    targetAudience: n.target_audience || 'all',
+    source: 'platform_notifications'
+  }));
+
   res.json({
-    notifications: db.notifications,
-    unreadCount: db.notifications.filter((n: any) => !n.isRead).length
+    notifications: mappedLive,
+    unreadCount: mappedLive.length
   });
 });
 
-app.post('/api/notifications/mark-read', (req, res) => {
-  const { id, markAll } = req.body;
-  const db = getDb();
-  if (!db.notifications) db.notifications = DEFAULT_NOTIFICATIONS;
-
-  if (markAll) {
-    db.notifications = db.notifications.map((n: any) => ({ ...n, isRead: true }));
-  } else if (id) {
-    db.notifications = db.notifications.map((n: any) => (n.id === id ? { ...n, isRead: true } : n));
-  }
-  saveDb(db);
-  res.json({
-    success: true,
-    notifications: db.notifications,
-    unreadCount: db.notifications.filter((n: any) => !n.isRead).length
-  });
+app.post('/api/notifications/mark-read', (_req, res) => {
+  res.json({ success: true });
 });
 
 // ============================================================================
@@ -5780,7 +8151,7 @@ const DEFAULT_LIVE_STORIES = [
     author: 'UniKhoj Nepal Transit Desk',
     durationSeconds: 5,
     isActive: true,
-    createdAt: '2026-03-01T09:00:00.000Z',
+    createdAt: '2027-03-01T09:00:00.000Z',
     slides: [
       {
         title: 'Hassle-Free Nepal to India Border & Visa Transit',
@@ -5795,7 +8166,7 @@ const DEFAULT_LIVE_STORIES = [
   },
   {
     id: 'story-verified-campuses-tu',
-    title: '100% Verified Campuses & TU Equivalency',
+    title: 'Verified Campuses & TU Equivalency',
     subtitle: 'NAAC A++ & TU CDC Recognized',
     tag: 'VERIFIED',
     badge: 'VERIFIED',
@@ -5804,10 +8175,10 @@ const DEFAULT_LIVE_STORIES = [
     author: 'Academic Equivalence Desk',
     durationSeconds: 5,
     isActive: true,
-    createdAt: '2026-03-01T09:05:00.000Z',
+    createdAt: '2027-03-01T09:05:00.000Z',
     slides: [
       {
-        title: '100% Verified Campuses & TU Equivalency',
+        title: 'Verified Campuses & TU Equivalency',
         highlight: 'UGC, AICTE & Tribhuvan University (CDC) Recognized',
         text: 'Every listed institution—including VIT Vellore, Manipal, SRM, LPU, and Chandigarh University—holds NAAC A++/A+ accreditation and full equivalency from Curriculum Development Centre (CDC), TU Kirtipur.',
         ctaText: 'Compare Verified Campuses',
@@ -5828,7 +8199,7 @@ const DEFAULT_LIVE_STORIES = [
     author: 'Scholarship Directorate',
     durationSeconds: 5,
     isActive: true,
-    createdAt: '2026-03-01T09:10:00.000Z',
+    createdAt: '2027-03-01T09:10:00.000Z',
     slides: [
       {
         title: '₹1.7 Cr+ SAARC & COMPEX Scholarship Grants',
@@ -5852,7 +8223,7 @@ const DEFAULT_LIVE_STORIES = [
     author: 'Connect With Students (CWS)',
     durationSeconds: 5,
     isActive: true,
-    createdAt: '2026-03-01T09:15:00.000Z',
+    createdAt: '2027-03-01T09:15:00.000Z',
     slides: [
       {
         title: 'Connect with Verified Nepali Seniors in India',
@@ -6046,17 +8417,405 @@ app.delete('/api/stories/:id', verifyAdminAuth, (req, res) => {
   });
 });
 
+app.post('/api/admin/stories/reorder', verifyAdminAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const orderedIds: string[] = Array.isArray(req.body?.orderedIds)
+    ? req.body.orderedIds.map((id: any) => String(id)).filter(Boolean)
+    : [];
+  if (orderedIds.length === 0) {
+    return res.status(400).json({ success: false, error: 'orderedIds array is required.' });
+  }
+  const db = getDb();
+  const stories = ensureStoriesCollection(db);
+  const byId = new Map<string, any>(stories.map((s: any) => [s.id, s]));
+  const reordered: any[] = [];
+  orderedIds.forEach((id, idx) => {
+    const item = byId.get(id);
+    if (item) {
+      reordered.push({ ...item, displayOrder: idx, updatedAt: new Date().toISOString() });
+      byId.delete(id);
+    }
+  });
+  for (const leftover of byId.values()) {
+    reordered.push({ ...leftover, displayOrder: reordered.length });
+  }
+  db.stories = reordered;
+  db.cmsState = {
+    ...(db.cmsState || {}),
+    stories: db.stories,
+    updatedAt: new Date().toISOString()
+  };
+  saveDb(db);
+  return res.json({ success: true, stories: db.stories });
+});
+
+// ============================================================================
+// STUDENT STORIES & REVIEWS CMS (VIDEO + TEXT HYBRID CARDS)
+// ============================================================================
+const STUDENT_STORY_UPLOAD_DIR = path.join(DATA_DIR, 'uploads', 'student-stories');
+if (!fs.existsSync(STUDENT_STORY_UPLOAD_DIR)) {
+  fs.mkdirSync(STUDENT_STORY_UPLOAD_DIR, { recursive: true, mode: 0o700 });
+}
+
+app.use(
+  '/uploads/student-stories',
+  (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    next();
+  },
+  express.static(STUDENT_STORY_UPLOAD_DIR)
+);
+
+const DEFAULT_STUDENT_STORIES: any[] = [
+  {
+    id: 'ss-sarfraz-2027',
+    studentName: 'Sarfraz',
+    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=180&q=80',
+    universityName: 'Parul University',
+    courseAndYear: 'BA 2nd Year',
+    fromLocation: 'Birgunj, Parsa',
+    reviewDate: '2027',
+    quote:
+      'UniKhoj helped me compare real tuition fees, scholarship eligibility, and hostel life clearly before applying. Speaking with seniors already on campus gave my family real confidence.',
+    videoUrl: '',
+    displayMode: 'text',
+    rating: 5,
+    isPublished: true,
+    displayOrder: 0,
+    createdAt: '2027-01-01T08:00:00.000Z',
+    updatedAt: '2027-01-01T08:00:00.000Z'
+  },
+  {
+    id: 'ss-prajwol-2027',
+    studentName: 'Prajwol Khadka',
+    avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=180&q=80',
+    universityName: 'MAHE Manipal',
+    courseAndYear: 'B.Tech CSE (3rd Year)',
+    fromLocation: 'Pokhara, Kaski',
+    reviewDate: '2027',
+    quote:
+      'UniKhoj saved our family from paying arbitrary consultancy commission fees. They showed us the real fee structure in INR, guided us through the SAARC waiver, and connected me with seniors from Pokhara before I flew.',
+    videoUrl: '',
+    displayMode: 'text',
+    rating: 5,
+    isPublished: true,
+    displayOrder: 1,
+    createdAt: '2027-01-01T08:05:00.000Z',
+    updatedAt: '2027-01-01T08:05:00.000Z'
+  },
+  {
+    id: 'ss-samikshya-2027',
+    studentName: 'Samikshya Adhikari',
+    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=180&q=80',
+    universityName: 'Sharda University',
+    courseAndYear: 'B.Sc Nursing (Final Year)',
+    fromLocation: 'Bharatpur, Chitwan',
+    reviewDate: '2027',
+    quote:
+      'Being a girl travelling outside Nepal for the first time, my parents were nervous about hostel security and food. UniKhoj helped us check hostel photos, connected us with the Nepali student association, and explained clinical hospital shifts.',
+    videoUrl: '',
+    displayMode: 'text',
+    rating: 5,
+    isPublished: true,
+    displayOrder: 2,
+    createdAt: '2027-01-01T08:10:00.000Z',
+    updatedAt: '2027-01-01T08:10:00.000Z'
+  },
+  {
+    id: 'ss-rabin-2027',
+    studentName: 'Rabin Shrestha',
+    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=180&q=80',
+    universityName: 'Chandigarh University',
+    courseAndYear: 'BBA 2nd Year',
+    fromLocation: 'Birgunj, Parsa',
+    reviewDate: '2027',
+    quote:
+      'UniMatch accurately estimated my CUCET scholarship bracket. My tuition dropped significantly based on my NEB result, and tracking every admission step in one place kept everything stress-free.',
+    videoUrl: '',
+    displayMode: 'text',
+    rating: 5,
+    isPublished: true,
+    displayOrder: 3,
+    createdAt: '2027-01-01T08:15:00.000Z',
+    updatedAt: '2027-01-01T08:15:00.000Z'
+  }
+];
+
+function sanitizeSafeMediaUrl(raw: any): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val.startsWith('/uploads/student-stories/')) return val;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function ensureStudentStoriesCollection(db: any): any[] {
+  if (!Array.isArray(db.studentStories)) {
+    if (Array.isArray(db.cmsState?.studentStories)) {
+      db.studentStories = db.cmsState.studentStories;
+    } else {
+      db.studentStories = DEFAULT_STUDENT_STORIES.map((s) => ({ ...s }));
+    }
+    db.cmsState = { ...(db.cmsState || {}), studentStories: db.studentStories };
+    saveDb(db);
+  }
+  return db.studentStories;
+}
+
+function sanitizeIncomingStudentStory(body: any, existing?: any, fallbackOrder = 0) {
+  const nowIso = new Date().toISOString();
+  const studentName = String(body?.studentName ?? existing?.studentName ?? '').trim().slice(0, 120);
+  const universityName = String(body?.universityName ?? existing?.universityName ?? '').trim().slice(0, 180);
+  const courseAndYear = String(body?.courseAndYear ?? existing?.courseAndYear ?? '').trim().slice(0, 120);
+  const fromLocation = String(body?.fromLocation ?? existing?.fromLocation ?? '').trim().slice(0, 120);
+  const reviewDate = String(body?.reviewDate ?? existing?.reviewDate ?? '2027').trim().slice(0, 60) || '2027';
+  const quote = String(body?.quote ?? existing?.quote ?? '').trim().slice(0, 1500);
+  const avatarUrl = sanitizeSafeMediaUrl(body?.avatarUrl !== undefined ? body.avatarUrl : existing?.avatarUrl);
+  const videoUrl = sanitizeSafeMediaUrl(body?.videoUrl !== undefined ? body.videoUrl : existing?.videoUrl);
+
+  const rawMode = String(body?.displayMode ?? existing?.displayMode ?? (videoUrl ? 'both' : 'text')).trim().toLowerCase();
+  const displayMode = rawMode === 'video' || rawMode === 'both' || rawMode === 'text' ? rawMode : (videoUrl ? 'both' : 'text');
+
+  const rawRating = Number(body?.rating ?? existing?.rating ?? 5);
+  const rating = Number.isFinite(rawRating) ? Math.min(5, Math.max(1, Math.round(rawRating))) : 5;
+
+  const rawOrder = Number(body?.displayOrder ?? existing?.displayOrder ?? fallbackOrder);
+  const displayOrder = Number.isFinite(rawOrder) ? Math.max(0, Math.round(rawOrder)) : fallbackOrder;
+
+  const isPublished = body?.isPublished !== undefined
+    ? Boolean(body.isPublished)
+    : (existing?.isPublished !== undefined ? Boolean(existing.isPublished) : true);
+
+  return {
+    id: String(existing?.id || body?.id || `ss-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+    studentName,
+    avatarUrl,
+    universityName,
+    courseAndYear,
+    fromLocation,
+    reviewDate,
+    quote,
+    videoUrl,
+    displayMode,
+    rating,
+    isPublished,
+    displayOrder,
+    createdAt: existing?.createdAt || (typeof body?.createdAt === 'string' && body.createdAt ? body.createdAt : nowIso),
+    updatedAt: nowIso
+  };
+}
+
+function sortStudentStories(list: any[]): any[] {
+  return [...list].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+}
+
+function isRequestAdminAuthorized(req: express.Request): boolean {
+  const activeToken = extractSessionToken(req, ADMIN_SESSION_COOKIE, ['x-admin-token']);
+  if (!activeToken) return false;
+  const tokenHash = hashSessionToken(activeToken);
+  const memSession = activeOwnerTokens.get(tokenHash);
+  if (memSession && memSession.expiresAt > Date.now()) {
+    return true;
+  }
+  try {
+    const db = getDb();
+    return Array.isArray(db?.adminSessions) &&
+      db.adminSessions.some((s: any) => s?.tokenHash === tokenHash && new Date(s.expiresAt).getTime() > Date.now());
+  } catch {
+    return false;
+  }
+}
+
+app.get('/api/student-stories', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const db = getDb();
+  const allStories = sortStudentStories(ensureStudentStoriesCollection(db));
+  const wantsUnpublished = req.query.includeUnpublished === '1' || req.query.includeUnpublished === 'true';
+  const showAll = wantsUnpublished && isRequestAdminAuthorized(req);
+  const stories = showAll ? allStories : allStories.filter((s) => s.isPublished !== false);
+  return res.json({
+    success: true,
+    studentStories: stories,
+    total: allStories.length,
+    publishedCount: allStories.filter((s) => s.isPublished !== false).length
+  });
+});
+
+app.get('/api/admin/student-stories', verifyAdminAuth, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const db = getDb();
+  const allStories = sortStudentStories(ensureStudentStoriesCollection(db));
+  return res.json({
+    success: true,
+    studentStories: allStories,
+    total: allStories.length,
+    publishedCount: allStories.filter((s) => s.isPublished !== false).length
+  });
+});
+
+app.post('/api/admin/student-stories', verifyAdminAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const db = getDb();
+  const current = ensureStudentStoriesCollection(db);
+  const sanitized = sanitizeIncomingStudentStory(req.body, undefined, current.length);
+  if (!sanitized.studentName || !sanitized.universityName) {
+    return res.status(400).json({ success: false, error: 'Student name and university name are required.' });
+  }
+  if (sanitized.displayMode === 'video' && !sanitized.videoUrl) {
+    return res.status(400).json({ success: false, error: 'A valid video URL or uploaded video is required for video-only mode.' });
+  }
+  if (sanitized.displayMode === 'text' && !sanitized.quote) {
+    return res.status(400).json({ success: false, error: 'Review text is required for text mode.' });
+  }
+  const next = sortStudentStories([...current, sanitized]).map((s, idx) => ({ ...s, displayOrder: idx }));
+  db.studentStories = next;
+  db.cmsState = { ...(db.cmsState || {}), studentStories: next, updatedAt: new Date().toISOString() };
+  saveDb(db);
+  return res.status(201).json({ success: true, story: sanitized, studentStories: next });
+});
+
+app.put('/api/admin/student-stories/:id', verifyAdminAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const db = getDb();
+  const current = ensureStudentStoriesCollection(db);
+  const targetId = String(req.params.id || '').trim();
+  const idx = current.findIndex((s: any) => s.id === targetId);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, error: 'Student story not found.' });
+  }
+  const updated = sanitizeIncomingStudentStory({ ...req.body, id: targetId }, current[idx], current[idx].displayOrder ?? idx);
+  if (!updated.studentName || !updated.universityName) {
+    return res.status(400).json({ success: false, error: 'Student name and university name are required.' });
+  }
+  const next = sortStudentStories(current.map((s: any) => (s.id === targetId ? updated : s))).map((s, i) => ({
+    ...s,
+    displayOrder: i
+  }));
+  db.studentStories = next;
+  db.cmsState = { ...(db.cmsState || {}), studentStories: next, updatedAt: new Date().toISOString() };
+  saveDb(db);
+  return res.json({ success: true, story: updated, studentStories: next });
+});
+
+app.delete('/api/admin/student-stories/:id', verifyAdminAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const db = getDb();
+  const current = ensureStudentStoriesCollection(db);
+  const targetId = String(req.params.id || '').trim();
+  const existing = current.find((s: any) => s.id === targetId);
+  if (!existing) {
+    return res.status(404).json({ success: false, error: 'Student story not found.' });
+  }
+  const next = sortStudentStories(current.filter((s: any) => s.id !== targetId)).map((s, i) => ({
+    ...s,
+    displayOrder: i
+  }));
+  db.studentStories = next;
+  db.cmsState = { ...(db.cmsState || {}), studentStories: next, updatedAt: new Date().toISOString() };
+  saveDb(db);
+  return res.json({ success: true, deletedId: targetId, studentStories: next });
+});
+
+app.post('/api/admin/student-stories/reorder', verifyAdminAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const orderedIds: string[] = Array.isArray(req.body?.orderedIds)
+    ? req.body.orderedIds.map((id: any) => String(id)).filter(Boolean)
+    : [];
+  if (orderedIds.length === 0) {
+    return res.status(400).json({ success: false, error: 'orderedIds array is required.' });
+  }
+  const db = getDb();
+  const current = ensureStudentStoriesCollection(db);
+  const byId = new Map<string, any>(current.map((s: any) => [s.id, s]));
+  const reordered: any[] = [];
+  orderedIds.forEach((id) => {
+    const item = byId.get(id);
+    if (item) {
+      reordered.push({ ...item, displayOrder: reordered.length, updatedAt: new Date().toISOString() });
+      byId.delete(id);
+    }
+  });
+  for (const leftover of byId.values()) {
+    reordered.push({ ...leftover, displayOrder: reordered.length });
+  }
+  db.studentStories = reordered;
+  db.cmsState = { ...(db.cmsState || {}), studentStories: reordered, updatedAt: new Date().toISOString() };
+  saveDb(db);
+  return res.json({ success: true, studentStories: reordered });
+});
+
+const STUDENT_STORY_MIME_EXT: Record<string, { ext: string; kind: 'image' | 'video'; maxBytes: number }> = {
+  'image/jpeg': { ext: '.jpg', kind: 'image', maxBytes: 5 * 1024 * 1024 },
+  'image/png': { ext: '.png', kind: 'image', maxBytes: 5 * 1024 * 1024 },
+  'image/webp': { ext: '.webp', kind: 'image', maxBytes: 5 * 1024 * 1024 },
+  'image/gif': { ext: '.gif', kind: 'image', maxBytes: 5 * 1024 * 1024 },
+  'video/mp4': { ext: '.mp4', kind: 'video', maxBytes: 25 * 1024 * 1024 },
+  'video/webm': { ext: '.webm', kind: 'video', maxBytes: 25 * 1024 * 1024 },
+  'video/quicktime': { ext: '.mov', kind: 'video', maxBytes: 25 * 1024 * 1024 }
+};
+
+app.post(
+  '/api/admin/student-stories/upload',
+  verifyAdminAuth,
+  express.json({ limit: '36mb' }),
+  (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const mimeType = String(req.body?.mimeType || '').trim().toLowerCase();
+    const spec = STUDENT_STORY_MIME_EXT[mimeType];
+    if (!spec) {
+      return res.status(400).json({
+        success: false,
+        error: 'Unsupported file type. Allowed: JPG, PNG, WebP, GIF images or MP4, WebM, MOV videos.'
+      });
+    }
+    const rawBase64 = String(req.body?.dataBase64 || '').trim();
+    const cleaned = rawBase64.replace(/^data:[^;]+;base64,/, '');
+    if (!cleaned) {
+      return res.status(400).json({ success: false, error: 'Missing file payload.' });
+    }
+    const buffer = Buffer.from(cleaned, 'base64');
+    if (buffer.length === 0 || buffer.length > spec.maxBytes) {
+      const maxMb = Math.round(spec.maxBytes / (1024 * 1024));
+      return res.status(413).json({
+        success: false,
+        error: `File exceeds the ${maxMb} MB limit for ${spec.kind} uploads.`
+      });
+    }
+    const safeName = `${spec.kind}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${spec.ext}`;
+    const destPath = path.join(STUDENT_STORY_UPLOAD_DIR, safeName);
+    try {
+      fs.writeFileSync(destPath, buffer, { mode: 0o644 });
+      return res.status(201).json({
+        success: true,
+        url: `/uploads/student-stories/${safeName}`,
+        kind: spec.kind,
+        sizeBytes: buffer.length
+      });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to store uploaded media file.' });
+    }
+  }
+);
+
 // ============================================================================
 // AUTOMATED XML SITEMAP (/sitemap.xml), ROBOTS.TXT (/robots.txt) & DYNAMIC SEO
 // ============================================================================
 function resolveRequestOrigin(req: express.Request): string {
   if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/$/, '');
+    return normalizeCanonicalOrigin(process.env.APP_URL);
   }
   const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   if (host && !String(host).startsWith('localhost') && !String(host).startsWith('127.0.0.1') && !String(host).startsWith('0.0.0.0')) {
-    return `${proto.split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
+    return normalizeCanonicalOrigin(`${proto.split(',')[0].trim()}://${String(host).split(',')[0].trim()}`);
   }
   return DEFAULT_PLATFORM_ORIGIN;
 }
@@ -6068,7 +8827,7 @@ app.get('/robots.txt', (req, res) => {
   return res.status(200).send(renderRobotsTxt(origin));
 });
 
-app.get(['/llms.txt', '/llms-full.txt'], async (req, res) => {
+app.get('/llms.txt', async (req, res) => {
   try {
     const origin = resolveRequestOrigin(req);
     const catalog = await getHydratedUniversityCatalog();
@@ -6081,6 +8840,22 @@ app.get(['/llms.txt', '/llms-full.txt'], async (req, res) => {
     const origin = resolveRequestOrigin(req);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     return res.status(200).send(renderLlmsTxt(origin, INITIAL_UNIVERSITIES, INITIAL_SCHOLARSHIPS));
+  }
+});
+
+app.get('/llms-full.txt', async (req, res) => {
+  try {
+    const origin = resolveRequestOrigin(req);
+    const catalog = await getHydratedUniversityCatalog();
+    const scholarships = getHydratedScholarshipCatalog();
+    const fullTxt = renderLlmsFullTxt(origin, catalog, scholarships);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400');
+    return res.status(200).send(fullTxt);
+  } catch {
+    const origin = resolveRequestOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(200).send(renderLlmsFullTxt(origin, INITIAL_UNIVERSITIES, INITIAL_SCHOLARSHIPS));
   }
 });
 
@@ -6146,7 +8921,9 @@ async function startServer() {
     rawHtml: string,
     origin: string
   ): Promise<string | null> => {
-    const uniSlug = extractUniversitySlugFromPathname(pathname);
+    const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : '/';
+
+    const uniSlug = extractUniversitySlugFromPathname(cleanPath);
     if (uniSlug) {
       const catalog = await getHydratedUniversityCatalog();
       const matched = findUniversityBySlugOrId(catalog, uniSlug);
@@ -6154,23 +8931,89 @@ async function startServer() {
         const meta = generateMetadata({ university: matched, baseOrigin: origin });
         const jsonLd = generateUniversityJsonLd(matched, origin);
         const faqJsonLd = generateUniversityFaqJsonLd(matched);
+        const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+          { name: 'Home', url: `${origin}/` },
+          { name: 'Universities', url: `${origin}/universities` },
+          { name: matched.name, url: meta.canonicalUrl }
+        ]);
         const ssrSnapshot = buildUniversitySsrGeoHtmlSnapshot(matched);
-        return injectSeoIntoHtmlTemplate(rawHtml, meta, jsonLd, faqJsonLd, ssrSnapshot);
+        return injectSeoIntoHtmlTemplate(rawHtml, meta, jsonLd, faqJsonLd, ssrSnapshot, [
+          { id: BREADCRUMB_JSONLD_SCRIPT_ID, data: breadcrumbJsonLd }
+        ]);
       }
     }
 
-    const schSlug = extractScholarshipSlugFromPathname(pathname);
-    if (schSlug || pathname === '/scholarships') {
+    const schSlug = extractScholarshipSlugFromPathname(cleanPath);
+    if (schSlug || cleanPath === '/scholarships') {
       const scholarships = getHydratedScholarshipCatalog();
       const matchedSch = schSlug ? findScholarshipBySlugOrId(scholarships, schSlug) : null;
       const meta = generateScholarshipMetadata(matchedSch, origin);
       const faqJsonLd = generateScholarshipFaqJsonLd(matchedSch);
-      return injectSeoIntoHtmlTemplate(rawHtml, meta, null, faqJsonLd);
+      const breadcrumbJsonLd = generateBreadcrumbJsonLd(
+        matchedSch
+          ? [
+              { name: 'Home', url: `${origin}/` },
+              { name: 'Scholarships', url: `${origin}/scholarships` },
+              { name: matchedSch.title, url: meta.canonicalUrl }
+            ]
+          : [
+              { name: 'Home', url: `${origin}/` },
+              { name: 'Scholarships', url: meta.canonicalUrl }
+            ]
+      );
+      return injectSeoIntoHtmlTemplate(rawHtml, meta, null, faqJsonLd, undefined, [
+        { id: BREADCRUMB_JSONLD_SCRIPT_ID, data: breadcrumbJsonLd }
+      ]);
     }
 
-    if (pathname === '/compare') {
+    if (cleanPath === '/compare') {
       const meta = generateCompareMetadata([], origin);
-      return injectSeoIntoHtmlTemplate(rawHtml, meta, null);
+      const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+        { name: 'Home', url: `${origin}/` },
+        { name: 'Compare Universities', url: meta.canonicalUrl }
+      ]);
+      return injectSeoIntoHtmlTemplate(rawHtml, meta, null, null, undefined, [
+        { id: BREADCRUMB_JSONLD_SCRIPT_ID, data: breadcrumbJsonLd }
+      ]);
+    }
+
+    if (cleanPath === '/universities') {
+      const catalog = await getHydratedUniversityCatalog();
+      const meta = generateStaticPageMetadata('universities', origin);
+      const itemListJsonLd = generateDirectoryItemListJsonLd(catalog, origin, 50);
+      const breadcrumbJsonLd = generateBreadcrumbJsonLd([
+        { name: 'Home', url: `${origin}/` },
+        { name: 'Universities', url: meta.canonicalUrl }
+      ]);
+      return injectSeoIntoHtmlTemplate(rawHtml, meta, null, null, undefined, [
+        { id: DIRECTORY_ITEMLIST_JSONLD_SCRIPT_ID, data: itemListJsonLd },
+        { id: BREADCRUMB_JSONLD_SCRIPT_ID, data: breadcrumbJsonLd }
+      ]);
+    }
+
+    const staticRouteMap: Record<string, 'home' | 'unimatch' | 'connect' | 'admission' | 'about'> = {
+      '/': 'home',
+      '/unimatch': 'unimatch',
+      '/connect': 'connect',
+      '/admission': 'admission',
+      '/about': 'about'
+    };
+    const staticKey = staticRouteMap[cleanPath];
+    if (staticKey) {
+      const meta = generateStaticPageMetadata(staticKey, origin);
+      const extra =
+        staticKey !== 'home'
+          ? [
+              {
+                id: BREADCRUMB_JSONLD_SCRIPT_ID,
+                data: generateBreadcrumbJsonLd([
+                  { name: 'Home', url: `${origin}/` },
+                  { name: staticKey.charAt(0).toUpperCase() + staticKey.slice(1), url: meta.canonicalUrl }
+                ])
+              }
+            ]
+          : undefined;
+      return injectSeoIntoHtmlTemplate(rawHtml, meta, null, null, undefined, extra);
     }
 
     return null;
@@ -6189,7 +9032,20 @@ async function startServer() {
 
     // Server-side SEO metadata + Rich JSON-LD + SSR GEO semantic HTML injection for public routes
     app.get(
-      ['/university/:slug', '/universities/:slug', '/scholarship/:slug', '/scholarships/:slug', '/scholarships', '/compare'],
+      [
+        '/',
+        '/universities',
+        '/university/:slug',
+        '/universities/:slug',
+        '/scholarship/:slug',
+        '/scholarships/:slug',
+        '/scholarships',
+        '/compare',
+        '/unimatch',
+        '/connect',
+        '/admission',
+        '/about'
+      ],
       async (req, res, next) => {
         try {
           if (!fs.existsSync(devIndexPath)) return next();
@@ -6198,7 +9054,13 @@ async function startServer() {
           const transformedHtml = await vite.transformIndexHtml(req.originalUrl, rawHtml);
           const seoHtml = await buildSsrSeoHtmlForPath(req.path, transformedHtml, origin);
           if (!seoHtml) return next();
-          res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(seoHtml);
+          res
+            .status(200)
+            .set({
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Language': 'en-NP'
+            })
+            .end(seoHtml);
         } catch {
           next();
         }
@@ -6215,7 +9077,13 @@ async function startServer() {
           const rawHtml = fs.readFileSync(indexPath, 'utf-8');
           const seoHtml = await buildSsrSeoHtmlForPath(req.path, rawHtml, origin);
           if (seoHtml) {
-            return res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(seoHtml);
+            return res
+              .status(200)
+              .set({
+                'Content-Type': 'text/html; charset=utf-8',
+                'Content-Language': 'en-NP'
+              })
+              .send(seoHtml);
           }
         } catch {
           // Fall through to standard index.html

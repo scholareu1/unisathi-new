@@ -80,8 +80,8 @@ export const ScholarshipEditModal: React.FC<ScholarshipEditModalProps> = ({
         'Class 12 / NEB Transcript & Character Certificate',
         'Nepali Citizenship Certificate / Passport'
       ],
-      applicationOpeningDate: 'February 2026',
-      applicationClosingDate: 'July 31, 2026',
+      applicationOpeningDate: 'February 2027',
+      applicationClosingDate: 'July 31, 2027',
       officialLink: 'https://',
       status: 'Open',
       publishStatus: 'published',
@@ -131,8 +131,8 @@ export const ScholarshipEditModal: React.FC<ScholarshipEditModalProps> = ({
           'Class 12 / NEB Transcript & Character Certificate',
           'Nepali Citizenship Certificate / Passport'
         ],
-        applicationOpeningDate: 'February 2026',
-        applicationClosingDate: 'July 31, 2026',
+        applicationOpeningDate: 'February 2027',
+        applicationClosingDate: 'July 31, 2027',
         officialLink: 'https://',
         status: 'Open',
         publishStatus: 'published',
@@ -276,7 +276,7 @@ export const ScholarshipEditModal: React.FC<ScholarshipEditModalProps> = ({
                 required
                 value={formData.title}
                 onChange={e => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g., COMPEX Scholarship Scheme 2026"
+                placeholder="e.g., COMPEX Scholarship Scheme 2027"
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
             </div>
@@ -368,7 +368,7 @@ export const ScholarshipEditModal: React.FC<ScholarshipEditModalProps> = ({
                 type="text"
                 value={formData.applicationOpeningDate}
                 onChange={e => setFormData({ ...formData, applicationOpeningDate: e.target.value })}
-                placeholder="e.g., March 2026"
+                placeholder="e.g., March 2027"
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs"
               />
             </div>
@@ -380,7 +380,7 @@ export const ScholarshipEditModal: React.FC<ScholarshipEditModalProps> = ({
                 required
                 value={formData.applicationClosingDate}
                 onChange={e => setFormData({ ...formData, applicationClosingDate: e.target.value })}
-                placeholder="e.g., June 30, 2026"
+                placeholder="e.g., June 30, 2027"
                 className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs"
               />
             </div>

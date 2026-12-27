@@ -19,7 +19,7 @@ export const INITIAL_STORIES: StoryItem[] = [
       },
       {
         title: 'Direct NEB +2 Admission & MoEST NOC Support',
-        highlight: '100% Tailored for Nepali Students',
+        highlight: 'Tailored for Nepali Students',
         text: 'Apply directly with your NEB Class 12 (+2), A-Levels, or CTEVT Diploma marks. Get step-by-step assistance for MoEST NOC (noc.moest.gov.np) and Nepal SBI / Everest Bank fee transfers.',
         ctaText: 'Track Admission Journey ->',
         actionTab: 'admission'
@@ -28,7 +28,7 @@ export const INITIAL_STORIES: StoryItem[] = [
   },
   {
     id: 'story-verified-campuses-tu',
-    title: '100% Verified Campuses & TU Equivalency',
+    title: 'Verified Campuses & TU Equivalency',
     subtitle: 'NAAC A++ & TU CDC Recognized',
     tag: 'VERIFIED',
     iconBg: 'from-emerald-600 to-teal-600',
@@ -36,7 +36,7 @@ export const INITIAL_STORIES: StoryItem[] = [
     author: 'Academic Equivalence Desk',
     slides: [
       {
-        title: '100% Verified Campuses & TU Equivalency',
+        title: 'Verified Campuses & TU Equivalency',
         highlight: 'UGC, AICTE & Tribhuvan University (CDC) Recognized',
         text: 'Every listed institution—including VIT Vellore, Manipal, SRM, LPU, and Chandigarh University—holds NAAC A++/A+ accreditation and full equivalency from Curriculum Development Centre (CDC), TU Kirtipur.',
         ctaText: 'Explore Verified Universities ->',

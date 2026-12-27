@@ -111,7 +111,7 @@ export const CommunityScholarshipDownloadModal: React.FC<CommunityScholarshipDow
         whatsapp_number: leadPayload.phone,
         email: leadPayload.email,
         target_course: leadPayload.course,
-        scholarship_interest: '50+ Verified Global & Indian Scholarships Pack (COMPEX / ICCR / SAARC)',
+        scholarship_interest: '50+ Verified Global Scholarships Pack (COMPEX / ICCR / SAARC)',
         source_page: 'scholarships'
       });
 
@@ -127,7 +127,7 @@ export const CommunityScholarshipDownloadModal: React.FC<CommunityScholarshipDow
         phone: leadPayload.phone,
         email: leadPayload.email,
         inquiryCategory: '50+ Scholarships Pack',
-        interestedUniversity: 'All 50+ Verified Global & Indian Universities',
+        interestedUniversity: 'All 50+ Verified Global Universities',
         course: leadPayload.course,
         sourcePage: leadPayload.source,
         consentStatus: true,
@@ -166,7 +166,7 @@ export const CommunityScholarshipDownloadModal: React.FC<CommunityScholarshipDow
 
   const handleDownloadPdf = () => {
     const content = `
-UNIKHOJ VERIFIED 100+ NEPAL & GLOBAL SCHOLARSHIPS DIRECTORY (2026-2027)
+UNIKHOJ VERIFIED 100+ NEPAL & GLOBAL SCHOLARSHIPS DIRECTORY (2027)
 Official Nepali Student Admission Edition
 Verification Pass: ${generatedPassId || 'SCH-PASS-NP-84729'}
 Issued to: ${studentName || 'Verified Nepali Student'} (${phoneCountry} ${phoneNumber})
@@ -175,7 +175,7 @@ Date: ${new Date().toLocaleDateString('en-GB')}
 =============================================================
 
 TOP EMBASSY & CENTRAL GOVERNMENT SCHEMES:
-1. Embassy of India COMPEX Scheme (350+ Seats) - Full Tuition + Stipend + Living + Airfare
+1. Global & Embassy COMPEX Scheme (350+ Seats) - Full Tuition + Stipend + Living + Airfare
 2. ICCR Golden Jubilee Scheme (200 Seats) - Full Tuition + Monthly Allowance
 3. SAARC Silver Jubilee Scheme - 100% Tuition Concessions for Postgrad / Masters
 
@@ -192,7 +192,7 @@ UniKhoj: One Dream | One Journey | One Khoj
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `UniKhoj_100_Plus_Scholarships_Guide_2026.txt`;
+    link.download = `UniKhoj_100_Plus_Scholarships_Guide_2027.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -237,7 +237,7 @@ UniKhoj: One Dream | One Journey | One Khoj
           </div>
 
           <h2 className="text-base sm:text-lg font-extrabold font-display leading-tight text-white">
-            Unlock &amp; Download 100+ Scholarships PDF (2026)
+            Unlock &amp; Download 100+ Scholarships PDF (2027)
           </h2>
           <p className="text-[11px] opacity-90 text-slate-200 mt-0.5 truncate">
             Instant access to Nepal, COMPEX, ICCR &amp; 100+ global university grants.

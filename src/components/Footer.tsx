@@ -185,7 +185,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
           <div className="lg:col-span-2 space-y-4">
             <UniKhojLogo size="lg" showTagline={true} theme="dark" onNavigateHome={navigateToHome} />
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-lg">
-              UniKhoj is the trusted education guidance platform for Nepali students planning higher education in India. 100% verified fees in INR, official embassy scholarship guidance (COMPEX &amp; ICCR), and senior Nepali student mentorship.
+              Compare top universities side by side, discover ICCR &amp; global scholarships, and connect directly with Nepali seniors on campus — everything you need for a smarter admission journey.
             </p>
 
             {/* Clearly Separated Helplines: New Student vs Existing Student + Official Email */}
@@ -209,7 +209,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
                     {whatsappConfig.newStudentPhone}
                   </span>
                   <span className="text-[10px] text-slate-400 block mt-0.5 leading-snug">
-                    Direct WhatsApp for 2026 admissions &amp; scholarships
+                    Direct WhatsApp for 2027 admissions &amp; scholarships
                   </span>
                 </div>
               </a>
@@ -392,7 +392,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
           className="pt-4 border-t border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400"
         >
           <div className="text-center md:text-left">
-            © {new Date().getFullYear()} UniKhoj · Built for Nepali students comparing universities across India and beyond.
+            © {Math.max(2027, new Date().getFullYear())} UniKhoj · Built for Nepali students comparing Global universities.
           </div>
 
           <SocialLinksRow

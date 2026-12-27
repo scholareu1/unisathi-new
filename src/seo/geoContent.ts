@@ -4,8 +4,8 @@
  * and structured JSON-LD schema builders (`Organization`, `WebSite`, `FAQPage`).
  */
 
-export const SEO_LAST_UPDATED_LABEL = 'Last Updated: December 2026';
-export const SEO_DATE_MODIFIED_ISO = '2026-12-12';
+export const SEO_LAST_UPDATED_LABEL = 'Latest 2027';
+export const SEO_DATE_MODIFIED_ISO = '2027-01-01';
 export const SEO_ADMISSION_YEAR = '2027';
 
 export interface GeoFaqItem {
@@ -60,7 +60,7 @@ export const HOME_GEO_FAQS_2027: GeoFaqItem[] = [
     category: 'Admissions',
     question: 'When do 2027 Indian university admissions open for Nepali NEB +2 students?',
     answer:
-      'Applications for the 2027 Indian university intake open between December 2026 and April 2027 for early SAARC scholarship seats, with final merit counseling running through July 2027. Nepali Class 12 students can apply provisionally using Class 11 marksheets to lock higher tuition waivers before NEB board results publish.'
+      'Applications for the 2027 Indian university intake open early in the 2027 cycle through April 2027 for early SAARC scholarship seats, with final merit counseling running through July 2027. Nepali Class 12 students can apply provisionally using Class 11 marksheets to lock higher tuition waivers before NEB board results publish.'
   }
 ];
 
@@ -98,12 +98,12 @@ export function buildPlatformKnowledgeGraphJsonLd(baseOrigin = 'https://unikhoj.
         '@type': 'WebSite',
         '@id': `${cleanOrigin}/#website`,
         name: 'UniKhoj',
-        alternateName: ['UniKhoj Nepal', 'unikhoj.com'],
+        alternateName: ['UniKhoj Nepal', 'unikhoj.com', 'www.unikhoj.com', 'Uni Khoj', 'UniKhoj Global'],
         url: `${cleanOrigin}/`,
-        inLanguage: 'en',
+        inLanguage: ['en-NP', 'en'],
         dateModified: SEO_DATE_MODIFIED_ISO,
         description:
-          'Discover 790+ best Indian universities for Nepali students in 2027, compare B.Tech & MBBS fees in INR, explore India scholarships (COMPEX, ICCR, SAARC), and match via UniMatch.',
+          'Discover 1,080+ best Indian and global universities for Nepali students in 2027, compare tuition fees transparently, explore scholarships (COMPEX, ICCR, SAARC & global grants), and match via UniMatch.',
         potentialAction: {
           '@type': 'SearchAction',
           target: `${cleanOrigin}/universities?q={search_term_string}`,
@@ -119,7 +119,7 @@ export function buildPlatformKnowledgeGraphJsonLd(baseOrigin = 'https://unikhoj.
         logo: `${cleanOrigin}/pwa-512x512.png`,
         image: `${cleanOrigin}/og-banner.png`,
         description:
-          'Authoritative educational platform and zero-fee counseling hub helping students from Nepal discover, compare, and apply to 790+ verified Indian universities and 2027 SAARC scholarships.',
+          'Educational platform and counseling hub helping students across Nepal discover, compare, and apply to 1,080+ verified Indian and global universities and 2027 scholarships.',
         slogan: 'One Dream | One Journey | One Khoj',
         telephone: '+977-9805007407',
         email: 'unikhoj.hq@gmail.com',
@@ -145,11 +145,24 @@ export function buildPlatformKnowledgeGraphJsonLd(baseOrigin = 'https://unikhoj.
           latitude: 27.0104,
           longitude: 84.877
         },
-        areaServed: ['Nepal', 'India'],
+        areaServed: [
+          { '@type': 'Country', name: 'Nepal' },
+          { '@type': 'City', name: 'Kathmandu' },
+          { '@type': 'City', name: 'Pokhara' },
+          { '@type': 'City', name: 'Birgunj' },
+          { '@type': 'City', name: 'Lalitpur' },
+          { '@type': 'City', name: 'Bhaktapur' },
+          { '@type': 'City', name: 'Chitwan' },
+          { '@type': 'City', name: 'Biratnagar' },
+          { '@type': 'City', name: 'Butwal' },
+          { '@type': 'City', name: 'Dharan' },
+          { '@type': 'Country', name: 'India' }
+        ],
         knowsAbout: [
-          'Best Indian Universities for Nepali Students 2027',
-          'India Scholarships for Nepali Students 2027',
-          'B.Tech & MBBS Admissions India 2027',
+          'Best Global & Indian Universities for Nepali Students 2027',
+          'Study in USA, UK, Canada, Australia, Germany & India from Nepal',
+          'India & Global Scholarships for Nepali Students 2027',
+          'B.Tech, MBBS, BBA, BCA & Computer Science Admissions 2027',
           'COMPEX Scholarship',
           'ICCR Scholarship',
           'SAARC Merit Scholarship',

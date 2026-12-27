@@ -35,7 +35,7 @@ export const QuickEligibilityFinder: React.FC<QuickEligibilityFinderProps> = ({
 
   const quotas = [
     { id: 'SAARC', label: 'SAARC Direct Seats', desc: 'Direct admission based on NEB marks' },
-    { id: 'COMPEX', label: 'COMPEX Quota', desc: 'Embassy of India Kathmandu scholarship' },
+    { id: 'COMPEX', label: 'COMPEX Quota', desc: 'Embassy merit scholarship scheme' },
     { id: 'ICCR', label: 'ICCR Scheme', desc: 'Full tuition + living stipend grant' },
     { id: 'Self-Finance', label: 'Self-Finance / Waivers', desc: 'Institutional merit waivers up to 100%' }
   ] as const;
@@ -84,7 +84,7 @@ export const QuickEligibilityFinder: React.FC<QuickEligibilityFinderProps> = ({
               <span>Quick Eligibility & Scholarship Finder</span>
             </h3>
             <p className="text-xs text-slate-300">
-              Filter top-ranked Indian universities and Embassy fee waivers instantly for your academic stream.
+              Filter top-ranked Global universities and scholarship fee waivers instantly for your academic stream.
             </p>
           </div>
 

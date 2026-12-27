@@ -34,6 +34,7 @@ export interface UniversityCourse {
   stream: CourseStream | string;
   duration: string;
   annualTuitionINR: number;
+  annualTuitionUSD?: number;
   eligibility: string;
   minPercentageNEB: number;
   scholarshipUpTo: string;
@@ -47,14 +48,25 @@ export interface University {
   id: string;
   name: string;
   shortName: string;
+  aliases?: string[];
+  shortNames?: string[];
   slug: string;
   city: string;
   state: string;
   country?: string;
+  countryCode?: string;
+  countryName?: string;
   established: number;
   type: UniversityType;
   nirfRanking?: number | string;
+  rankingType?: 'NIRF' | 'QS' | 'THE' | 'ARWU' | string;
+  rankingValue?: number | string;
+  currency?: 'INR' | 'USD' | string;
+  yearlyFeeMin?: number;
+  yearlyFeeMax?: number;
+  yearlyFeeDisplay?: string;
   tuitionFeeText?: string;
+  intakeMonths?: string;
   naacGrade: 'A++' | 'A+' | 'A' | 'B++' | 'Unaccredited';
   logoUrl: string;
   logo_url?: string | null;
@@ -262,6 +274,7 @@ export interface SeniorMentor {
   course: string;
   yearOfStudy: string;
   avatarUrl: string;
+  avatar_url?: string | null;
   verifiedBadge: boolean;
   languages: string[];
   helpfulAnswersCount: number;
@@ -326,6 +339,8 @@ export interface AdmissionInquiry {
   selectedUniversityName: string;
   selectedCourseId: string;
   selectedCourseName: string;
+  countryCode?: string;
+  countryName?: string;
   currentQualification: string;
   marksPercentage: number;
   status: ApplicationStage;
@@ -399,7 +414,7 @@ export type LeadInquiryCategory =
   | 'Hostel & Living Guidance';
 
 export interface StudentLead {
-  id: string; // e.g. LEAD-2026-8491
+  id: string; // e.g. LEAD-2027-8491
   timestamp: string; // ISO date
   studentName: string;
   email: string;
@@ -407,6 +422,8 @@ export interface StudentLead {
   inquiryCategory: LeadInquiryCategory | string;
   interestedUniversity?: string;
   interestedUniversityId?: string;
+  countryCode?: string;
+  countryName?: string;
   course?: string;
   budget?: string | number;
   academicDetails?: {
@@ -474,3 +491,24 @@ export interface StoryItem {
   updatedAt?: string;
   slides: StorySlide[];
 }
+
+export type StudentStoryDisplayMode = 'video' | 'text' | 'both';
+
+export interface StudentStoryItem {
+  id: string;
+  studentName: string;
+  avatarUrl?: string;
+  universityName: string;
+  courseAndYear: string;
+  fromLocation?: string;
+  reviewDate: string;
+  quote: string;
+  videoUrl?: string;
+  displayMode: StudentStoryDisplayMode;
+  rating?: number;
+  isPublished: boolean;
+  displayOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+

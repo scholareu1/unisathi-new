@@ -14,6 +14,7 @@ import {
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { University, Scholarship } from '../types/index.ts';
 import { UniversityLogo } from './UniversityLogo.tsx';
+import { scoreUniversitySearchMatch } from '../utils/matching.ts';
 
 interface SearchOverlayModalProps {
   isOpen: boolean;
@@ -111,24 +112,18 @@ export const SearchOverlayModal: React.FC<SearchOverlayModalProps> = ({
 
   const q = query.trim().toLowerCase();
 
-  // Matched Universities
-  const matchedUnis = universities
-    .filter((u) => {
-      if (!q) return false;
-      const matchName =
-        (u.name || '').toLowerCase().includes(q) ||
-        (u.shortName || '').toLowerCase().includes(q);
-      const matchCity =
-        (u.city || '').toLowerCase().includes(q) ||
-        (u.state || '').toLowerCase().includes(q);
-      const matchCourse = u.courses?.some(
-        (c) =>
-          (c.name || '').toLowerCase().includes(q) ||
-          (c.stream || '').toLowerCase().includes(q)
-      );
-      return matchName || matchCity || matchCourse;
-    })
-    .slice(0, 4);
+  // Matched Universities (normalized acronym/alias/city/state/course search, ranked by relevance)
+  const matchedUnis = q
+    ? universities
+        .map((u) => ({ uni: u, score: scoreUniversitySearchMatch(u, query) }))
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return String(a.uni.name || '').localeCompare(String(b.uni.name || ''));
+        })
+        .slice(0, 6)
+        .map((entry) => entry.uni)
+    : [];
 
   // Matched Scholarships
   const matchedSchols = scholarships
@@ -309,7 +304,7 @@ export const SearchOverlayModal: React.FC<SearchOverlayModalProps> = ({
                       COMPEX Scholarship Scheme
                     </div>
                     <div className="text-[10px] font-medium text-slate-600 truncate">
-                      Embassy of India 100% waiver
+                      Embassy &amp; Global 100% waiver
                     </div>
                   </div>
                 </button>
@@ -482,7 +477,7 @@ export const SearchOverlayModal: React.FC<SearchOverlayModalProps> = ({
           <div className="flex items-center gap-1.5 min-w-0">
             <Sparkles className="w-3.5 h-3.5 text-orange-500 shrink-0" />
             <span className="font-semibold truncate">
-              Search 790+ Indian Universities &amp; Verified SAARC Grants
+              Search 1,000+ Global Universities &amp; Verified Scholarships
             </span>
           </div>
 

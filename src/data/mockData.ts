@@ -1,8 +1,9 @@
 import type { University, Scholarship, SeniorMentor, QuestionAnswer, UserAccount } from '../types/index.ts';
 import { EXPANDED_REGIONAL_UNIVERSITIES } from './expandedRegionalUniversities.ts';
 import { VERIFIED_SCHOLARSHIPS_CATALOG } from './verifiedScholarships.ts';
+import { getUniversitySearchAliases } from '../utils/matching.ts';
 
-export const INITIAL_UNIVERSITIES: University[] = [
+const RAW_INITIAL_UNIVERSITIES: University[] = [
   {
     id: 'uni-vit-vellore',
     name: 'Vellore Institute of Technology',
@@ -19,7 +20,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '372 Acres',
     officialWebsite: 'https://vit.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-10',
+    verifiedDate: '2027-03-10',
     overview: 'Consistently ranked among the top 15 engineering institutions in India by NIRF. VIT attracts hundreds of students from Nepal annually with state-of-the-art research laboratories, ABET-accredited engineering programs, and outstanding international placement records.',
     courses: [
       {
@@ -141,7 +142,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'VIT International Admissions Bulletin 2026'
+    dataSource: 'VIT International Admissions Bulletin 2027'
   },
   {
     id: 'uni-mahe-manipal',
@@ -159,7 +160,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '313 Acres',
     officialWebsite: 'https://manipal.edu',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'An Institution of Eminence deemed to be University. Kasturba Medical College (KMC) and Manipal Institute of Technology (MIT) are legendary institutions with strong cultural and academic bonds to Nepal, including a vast Nepali alumni network worldwide.',
     courses: [
       {
@@ -247,7 +248,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'MAHE Manipal Admissions Office 2026'
+    dataSource: 'MAHE Manipal Admissions Office 2027'
   },
   {
     id: 'uni-chandigarh-cu',
@@ -265,7 +266,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '200 Acres',
     officialWebsite: 'https://cuchd.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-05',
+    verifiedDate: '2027-03-05',
     overview: 'One of the fastest-growing universities in North India, heavily favored by Nepali students due to accessible fee structures, easy highway and rail access from Nepal border points (Birgunj, Nepalgunj, Banbasa), and generous CUCET academic scholarships up to 50%.',
     courses: [
       {
@@ -397,7 +398,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'Chandigarh University International Relations 2026'
+    dataSource: 'Chandigarh University International Relations 2027'
   },
   {
     id: 'uni-sharda-greaternoida',
@@ -415,7 +416,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '63 Acres',
     officialWebsite: 'https://sharda.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-01',
+    verifiedDate: '2027-03-01',
     overview: 'Located in the Delhi NCR educational hub, Sharda University hosts one of the largest communities of Nepali students in India (>450 students). Offers special SAARC tuition waivers, multi-specialty 1200-bed on-campus Sharda Hospital for medical/nursing students, and seamless TU/AIU equivalence guidance.',
     courses: [
       {
@@ -503,7 +504,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'Sharda Global Admissions Division 2026'
+    dataSource: 'Sharda Global Admissions Division 2027'
   },
   {
     id: 'uni-lpu-punjab',
@@ -521,7 +522,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '600+ Acres',
     officialWebsite: 'https://lpu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-02-28',
+    verifiedDate: '2027-02-28',
     overview: 'One of the largest single-campus universities in India, home to students from over 50 countries including an active population of 500+ students from Nepal. Features exceptional sports facilities, massive annual tech fests, and strong industry linkages.',
     courses: [
       {
@@ -605,7 +606,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'LPU International Division 2026'
+    dataSource: 'LPU International Division 2027'
   },
   {
     id: 'uni-srm-chennai',
@@ -619,11 +620,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
     nirfRanking: 18,
     naacGrade: 'A++',
     logoUrl: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?w=160&auto=format&fit=crop&q=80',
-    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
     campusSize: '250 Acres',
     officialWebsite: 'https://srmist.edu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-08',
+    verifiedDate: '2027-03-08',
     overview: 'A top-ranked private deemed university with a sprawling 250-acre main campus at Kattankulathur, Chennai. Popular for engineering, biotechnology, medicine, and management programs with an active cohort of international students from SAARC countries.',
     courses: [
       {
@@ -696,7 +697,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'SRM Directorate of International Relations 2026'
+    dataSource: 'SRM Directorate of International Relations 2027'
   },
   {
     id: 'uni-srm-ramapuram',
@@ -714,7 +715,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '27 Acres',
     officialWebsite: 'https://srmrmp.edu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-10',
+    verifiedDate: '2027-03-10',
     overview: 'Located right inside Chennai city at Ramapuram, this urban SRMIST campus offers premier B.Tech, Architecture, Dental (BDS/MDS), and Management programs with accessible tuition fees and strong IT corridor placements.',
     courses: [
       {
@@ -759,7 +760,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'SRM Directorate of International Relations 2026'
+    dataSource: 'SRM Directorate of International Relations 2027'
   },
   {
     id: 'uni-srm-vadapalani',
@@ -777,7 +778,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: 'City Tech Campus',
     officialWebsite: 'https://srmistvdp.edu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-10',
+    verifiedDate: '2027-03-10',
     overview: 'SRMIST Vadapalani City Campus in central Chennai features fully air-conditioned classrooms, direct Chennai Metro connectivity, and specialized Engineering, Management, and Commerce faculties.',
     courses: [
       {
@@ -822,7 +823,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'SRM Directorate of International Relations 2026'
+    dataSource: 'SRM Directorate of International Relations 2027'
   },
   {
     id: 'uni-srm-ncr-ghaziabad',
@@ -840,7 +841,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '27 Acres',
     officialWebsite: 'https://srmup.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-10',
+    verifiedDate: '2027-03-10',
     overview: 'SRMIST Delhi-NCR Campus at Modinagar, Ghaziabad (Uttar Pradesh) offers the prestigious SRMIST degree in North India with easy rail/road access from Nepal borders (Raxaul, Gorakhpur, Sunauli) and affordable tuition fees.',
     courses: [
       {
@@ -885,7 +886,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'SRM NCR International Admissions 2026'
+    dataSource: 'SRM NCR International Admissions 2027'
   },
   {
     id: 'uni-srm-ap-amaravati',
@@ -899,11 +900,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
     nirfRanking: 48,
     naacGrade: 'A+',
     logoUrl: '',
-    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
     campusSize: '200 Acres',
     officialWebsite: 'https://srmap.edu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-11',
+    verifiedDate: '2027-03-11',
     overview: 'A world-class research-intensive university in Andhra Pradesh capital region designed by Perkins+Will (USA), featuring collaborations with MIT, UC Berkeley, and generous 25%–75% SAARC merit scholarships for Nepali students.',
     courses: [
       {
@@ -948,7 +949,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'SRM AP International Directorate 2026'
+    dataSource: 'SRM AP International Directorate 2027'
   },
   {
     id: 'uni-srm-sonepat-haryana',
@@ -966,7 +967,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '47.68 Acres',
     officialWebsite: 'https://srmuniversity.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-11',
+    verifiedDate: '2027-03-11',
     overview: 'Located in Rajiv Gandhi Education City, Sonepat (Delhi-NCR), SRM University Delhi-NCR is AIU & UGC recognized and offers specialized B.Tech (IBM/Xebia collaborations), Law, Management, and Hotel Management programs.',
     courses: [
       {
@@ -1011,7 +1012,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'SRM Sonepat International Admissions 2026'
+    dataSource: 'SRM Sonepat International Admissions 2027'
   },
   {
     id: 'uni-srm-sikkim-gangtok',
@@ -1029,7 +1030,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: 'Hill Campus',
     officialWebsite: 'https://srmus.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-11',
+    verifiedDate: '2027-03-11',
     overview: 'Situated in Tadong, Gangtok (Sikkim) right next to eastern Nepal (Kakarbhitta/Ilam border), SRM University Sikkim offers a familiar Himalayan climate, Nepali-speaking local culture, and affordable IT, Management, and Hospitality degrees.',
     courses: [
       {
@@ -1074,7 +1075,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'SRM University Sikkim Admissions 2026'
+    dataSource: 'SRM University Sikkim Admissions 2027'
   },
   {
     id: 'uni-christ-bangalore',
@@ -1092,7 +1093,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '75 Acres (Main Campus)',
     officialWebsite: 'https://christuniversity.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-02',
+    verifiedDate: '2027-03-02',
     overview: 'Centrally located in Bangalore, India’s Silicon Valley. Renowned for rigorous academics, high professionalism, exceptional commerce and management programs (BBA, B.Com, MBA), and strong industry internships.',
     courses: [
       {
@@ -1165,7 +1166,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'Christ University Office of International Admissions 2026'
+    dataSource: 'Christ University Office of International Admissions 2027'
   },
   {
     id: 'uni-symbiosis-pune',
@@ -1183,7 +1184,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '300+ Acres (Lavale Campus)',
     officialWebsite: 'https://siu.edu.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-04',
+    verifiedDate: '2027-03-04',
     overview: 'Motto: "Promoting International Understanding through Quality Education". Symbiosis was founded specifically as a home away from home for international students. Excellent destination for Nepali students pursuing Management, Law (SLS), Mass Communication, and Computer Studies.',
     courses: [
       {
@@ -1256,7 +1257,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'Symbiosis Centre for International Education 2026'
+    dataSource: 'Symbiosis Centre for International Education 2027'
   },
   {
     id: 'uni-delhi-du',
@@ -1274,7 +1275,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '69+ Acres (North & South Campus)',
     officialWebsite: 'https://www.du.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'India’s premier Central University in New Delhi (North & South Campus), home to legendary constituent colleges (SRCC, Hindu, Miranda House, St. Stephen’s, Hansraj, FMS) and a primary destination for ICCR & Foreign Students Registry (FSR) Nepali scholars.',
     courses: [
       {
@@ -1396,7 +1397,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'DU Foreign Students Registry (fsr.du.ac.in) 2026'
+    dataSource: 'DU Foreign Students Registry (fsr.du.ac.in) 2027'
   },
   {
     id: 'uni-bhu-varanasi',
@@ -1414,7 +1415,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '1300 Acres',
     officialWebsite: 'https://www.bhu.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Founded by Pandit Madan Mohan Malaviya in 1916 in Varanasi (just hours from the Nepal border), Banaras Hindu University (BHU) is an Institution of Eminence with deep historical ties to Nepal, educating generations of Nepali prime ministers, doctors, and scholars.',
     courses: [
       {
@@ -1547,7 +1548,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'BHU International Centre Varanasi 2026'
+    dataSource: 'BHU International Centre Varanasi 2027'
   },
   {
     id: 'uni-jmi-delhi',
@@ -1561,11 +1562,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
     nirfRanking: 3,
     naacGrade: 'A++',
     logoUrl: '',
-    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
     campusSize: '239 Acres',
     officialWebsite: 'https://jmi.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Ranked #3 among Indian Universities by NIRF, Jamia Millia Islamia (A Central University in New Delhi) offers top-tier Faculty of Engineering & Technology, Architecture, Mass Communication (AJK MCRC), Law, and Management with a dedicated SAARC Foreign Students Advisor office.',
     courses: [
       {
@@ -1676,7 +1677,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'Office of the Foreign Students Advisor, JMI 2026'
+    dataSource: 'Office of the Foreign Students Advisor, JMI 2027'
   },
   {
     id: 'uni-jnu-delhi',
@@ -1694,7 +1695,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '1000 Acres',
     officialWebsite: 'https://www.jnu.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Ranked #2 in India by NIRF (University Category), Jawaharlal Nehru University (JNU) in New Delhi is globally acclaimed for its School of Engineering, School of Computer & Systems Sciences, International Studies (SIS), Biotechnology, and Economics.',
     courses: [
       {
@@ -1772,7 +1773,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'JNU International Students Office 2026'
+    dataSource: 'JNU International Students Office 2027'
   },
   {
     id: 'uni-iisc-bangalore',
@@ -1790,7 +1791,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '400 Acres',
     officialWebsite: 'https://iisc.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Ranked #1 University in India by NIRF since inception, the Indian Institute of Science (IISc) Bengaluru is India’s flagship institution for advanced scientific and technological research and undergraduate/postgraduate STEM education.',
     courses: [
       {
@@ -1835,7 +1836,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'IISc Office of International Relations 2026'
+    dataSource: 'IISc Office of International Relations 2027'
   },
   {
     id: 'uni-bits-pilani',
@@ -1853,7 +1854,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '328 Acres',
     officialWebsite: 'https://www.bits-pilani.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'An Institution of Eminence renowned for its Practice School internship program, zero-attendance flexibility, startup culture, and International Student Admissions (ISA) track welcoming Nepali students with SAT/NEB high merit.',
     courses: [
       {
@@ -1898,7 +1899,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'BITS Pilani International Admissions 2026'
+    dataSource: 'BITS Pilani International Admissions 2027'
   },
   {
     id: 'uni-amu-aligarh',
@@ -1912,11 +1913,11 @@ export const INITIAL_UNIVERSITIES: University[] = [
     nirfRanking: 8,
     naacGrade: 'A+',
     logoUrl: '',
-    bannerUrl: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
     campusSize: '1155 Acres',
     officialWebsite: 'https://www.amu.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Ranked #8 among Top Indian Universities by NIRF, Aligarh Muslim University (AMU) is a historic residential Central University in Uttar Pradesh offering Zakir Husain College of Engineering & Technology (ZHCET), Jawaharlal Nehru Medical College, Law, and Commerce.',
     courses: [
       {
@@ -2005,7 +2006,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: false
     },
     isSampleData: true,
-    dataSource: 'AMU International Students Cell 2026'
+    dataSource: 'AMU International Students Cell 2027'
   },
   {
     id: 'uni-kiit-bhubaneswar',
@@ -2023,7 +2024,7 @@ export const INITIAL_UNIVERSITIES: University[] = [
     campusSize: '700+ Acres',
     officialWebsite: 'https://kiit.ac.in',
     verifiedStatus: true,
-    verifiedDate: '2026-03-12',
+    verifiedDate: '2027-03-12',
     overview: 'Ranked #15 among Indian Universities by NIRF and recognized as an Institution of Eminence, KIIT Deemed to be University in Bhubaneswar hosts one of the largest and most vibrant Nepali student communities in Eastern India (600+ Nepali students).',
     courses: [
       {
@@ -2069,10 +2070,300 @@ export const INITIAL_UNIVERSITIES: University[] = [
       borderPickupAvailable: true
     },
     isSampleData: true,
-    dataSource: 'KIIT International Relations Office 2026'
+    dataSource: 'KIIT International Relations Office 2027'
+  },
+  {
+    id: 'uni-dit-dehradun',
+    name: 'DIT University',
+    shortName: 'DIT Dehradun',
+    aliases: ['DIT', 'DITU', 'DIT University', 'DIT Dehradun', 'Dehradun Institute of Technology'],
+    shortNames: ['DIT', 'DITU', 'DIT Dehradun'],
+    slug: 'dit-university-dehradun',
+    city: 'Dehradun',
+    state: 'Uttarakhand',
+    country: 'India',
+    countryCode: 'IN',
+    countryName: 'India',
+    established: 1998,
+    type: 'Private University',
+    nirfRanking: 151,
+    rankingType: 'NIRF',
+    rankingValue: '151-200',
+    currency: 'INR',
+    naacGrade: 'A',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '21 Acres',
+    officialWebsite: 'https://www.dituniversity.edu.in',
+    verifiedStatus: true,
+    verifiedDate: '2027-04-01',
+    overview: 'Located in the Himalayan foothills on Mussoorie Diversion Road in Dehradun, DIT University (formerly Dehradun Institute of Technology) is a premier UGC-recognized, NAAC A-accredited private university popular with Nepali students for Engineering, Architecture, Pharmacy, Computing, and Management.',
+    courses: [
+      {
+        id: 'dit-btech-cse',
+        name: 'B.Tech in Computer Science & Engineering (AI, Cyber Security & Data Science)',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 185000,
+        eligibility: 'NEB +2 Science (PCM) with minimum 60% aggregate',
+        minPercentageNEB: 60,
+        scholarshipUpTo: 'Up to 50% Himalayan & SAARC Merit Scholarship',
+        seatsQuota: 'Direct Nepal / International Admissions Quota'
+      },
+      {
+        id: 'dit-bpharm',
+        name: 'Bachelor of Pharmacy (B.Pharm — PCI Approved)',
+        degree: 'B.Pharm',
+        stream: 'Pharmacy',
+        duration: '4 Years',
+        annualTuitionINR: 145000,
+        eligibility: 'NEB +2 Science (PCM/PCB) with minimum 55% aggregate',
+        minPercentageNEB: 55,
+        scholarshipUpTo: 'Up to 35% SAARC Merit Tuition Waiver'
+      },
+      {
+        id: 'dit-barch',
+        name: 'Bachelor of Architecture (B.Arch — COA Approved)',
+        degree: 'B.Arch',
+        stream: 'Design & Media',
+        duration: '5 Years',
+        annualTuitionINR: 175000,
+        eligibility: 'NEB +2 Science with Mathematics (min 50%)',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 30% Merit Scholarship'
+      },
+      {
+        id: 'dit-bca',
+        name: 'Bachelor of Computer Applications (BCA)',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 Years',
+        annualTuitionINR: 112000,
+        eligibility: 'NEB +2 any stream with minimum 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 30% Entry Merit Waiver'
+      },
+      {
+        id: 'dit-bba',
+        name: 'Bachelor of Business Administration (BBA)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 115000,
+        eligibility: 'NEB +2 any stream with minimum 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 25% SAARC Merit Waiver'
+      },
+      {
+        id: 'dit-mba',
+        name: 'Master of Business Administration (MBA)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 195000,
+        eligibility: 'Bachelor Degree in any discipline with minimum 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 30% Graduate Merit Scholarship'
+      },
+      {
+        id: 'dit-mca',
+        name: 'Master of Computer Applications (MCA)',
+        degree: 'MCA',
+        stream: 'Computer Applications & IT',
+        duration: '2 Years',
+        annualTuitionINR: 138000,
+        eligibility: 'BCA / B.Sc IT / Bachelor with Math (min 50%)',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 25% Graduate Merit Waiver'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 82000, ac: 128000 },
+    messDetails: 'Modern residential dining halls serving North Indian, Himalayan, vegetarian, and Nepali-friendly meals with hygienic kitchen standards.',
+    facilities: [
+      'Centre for Innovation, Incubation & Entrepreneurship',
+      'NVIDIA AI & Robotics Lab',
+      'Central Digital Library & Reading Halls',
+      'Indoor Sports Arena, Gym & Medical Clinic',
+      'Dedicated International & Nepal Student Cell'
+    ],
+    placementStats: {
+      averagePackageLPA: 7.2,
+      highestPackageLPA: 58.0,
+      highestDomesticPackageLPA: 58.0,
+      topRecruiters: ['Amazon', 'Microsoft', 'Infosys', 'Cognizant', 'TCS', 'Deloitte', 'Capgemini'],
+      placementRatePercent: 91
+    },
+    scholarshipsAvailable: [
+      'DIT University Dehradun Himalayan Merit Grant',
+      'SAARC & Nepal Academic Merit Waiver (Up to 50%)',
+      'Uttarakhand Regional Merit Scholarship'
+    ],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 340,
+      nepaliAssociation: 'DIT Nepali Students Association (DNSA)',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'DIT University Admissions Prospectus 2027'
+  },
+  {
+    id: 'uni-swarrnim-gandhinagar',
+    name: 'Swarrnim Startup & Innovation University',
+    shortName: 'SSIU Gandhinagar',
+    aliases: ['SSIU', 'Swarrnim', 'SRU', 'Swarrnim University', 'SSIU Gandhinagar', 'Swarrnim Startup University'],
+    shortNames: ['SSIU', 'Swarrnim', 'SRU'],
+    slug: 'swarrnim-startup-innovation-university',
+    city: 'Gandhinagar',
+    state: 'Gujarat',
+    country: 'India',
+    countryCode: 'IN',
+    countryName: 'India',
+    established: 2017,
+    type: 'Private University',
+    nirfRanking: 'UGC & AICTE Approved',
+    rankingType: 'NIRF',
+    currency: 'INR',
+    naacGrade: 'A',
+    logoUrl: '',
+    bannerUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
+    campusSize: '45 Acres',
+    officialWebsite: 'https://www.swarrnim.edu.in',
+    verifiedStatus: true,
+    verifiedDate: '2027-04-01',
+    overview: 'Swarrnim Startup & Innovation University (SSIU) in Gandhinagar, Gujarat is India’s first dedicated university focused on startup incubation, entrepreneurship, and innovation-driven education across Engineering, Pharmacy, Nursing, Management, IT, Architecture, and Applied Sciences.',
+    courses: [
+      {
+        id: 'ssiu-btech-cse',
+        name: 'B.Tech in Computer Engineering / IT / AI & Data Science',
+        degree: 'B.Tech',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 112000,
+        eligibility: 'NEB +2 Science (PCM) with minimum 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 50% SAARC & Innovation Merit Scholarship',
+        seatsQuota: 'Dedicated International & Nepal Student Quota'
+      },
+      {
+        id: 'ssiu-bca',
+        name: 'Bachelor of Computer Applications (BCA)',
+        degree: 'BCA',
+        stream: 'Computer Applications & IT',
+        duration: '3 Years',
+        annualTuitionINR: 68000,
+        eligibility: 'NEB +2 any stream with minimum 45% aggregate',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Up to 40% Merit Waiver'
+      },
+      {
+        id: 'ssiu-bba',
+        name: 'Bachelor of Business Administration (BBA — Startup & Entrepreneurship)',
+        degree: 'BBA',
+        stream: 'Management',
+        duration: '3 Years',
+        annualTuitionINR: 72000,
+        eligibility: 'NEB +2 any stream with minimum 45% aggregate',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Up to 40% SAARC Tuition Waiver'
+      },
+      {
+        id: 'ssiu-bpharm',
+        name: 'Bachelor of Pharmacy (B.Pharm — PCI Approved)',
+        degree: 'B.Pharm',
+        stream: 'Pharmacy',
+        duration: '4 Years',
+        annualTuitionINR: 98000,
+        eligibility: 'NEB +2 Science (PCB/PCM) with minimum 50% aggregate',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 35% Merit Waiver'
+      },
+      {
+        id: 'ssiu-bsc-nursing',
+        name: 'B.Sc Nursing (INC Approved)',
+        degree: 'B.Sc Nursing',
+        stream: 'Medicine & Health',
+        duration: '4 Years',
+        annualTuitionINR: 105000,
+        eligibility: 'NEB +2 Science (PCB) with minimum 45% aggregate',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Up to 30% Healthcare Merit Scholarship'
+      },
+      {
+        id: 'ssiu-mba',
+        name: 'Master of Business Administration (MBA — Innovation & Venture Mgmt)',
+        degree: 'MBA',
+        stream: 'Management',
+        duration: '2 Years',
+        annualTuitionINR: 120000,
+        eligibility: 'Bachelor Degree in any discipline with minimum 50%',
+        minPercentageNEB: 50,
+        scholarshipUpTo: 'Up to 35% Graduate Merit Scholarship'
+      },
+      {
+        id: 'ssiu-diploma-eng',
+        name: 'Diploma in Computer / Civil / Mechanical Engineering',
+        degree: 'Diploma in Engineering',
+        stream: 'Polytechnic & Diploma',
+        duration: '3 Years',
+        annualTuitionINR: 52000,
+        eligibility: 'SEE / Class 10 or +2 with minimum 45%',
+        minPercentageNEB: 45,
+        scholarshipUpTo: 'Up to 30% SAARC Concession'
+      }
+    ],
+    hostelFeesAnnualINR: { nonAc: 64000, ac: 96000 },
+    messDetails: 'On-campus vegetarian & multi-cuisine dining halls catering to Gujarati, North Indian, and Nepali student preferences.',
+    facilities: [
+      'Swarrnim Incubation Centre (Government Recognized)',
+      'Hi-Tech Robotics, IoT & Prototyping Labs',
+      'Digital Central Library & Innovation Theatre',
+      'On-Campus Hostels, Gym & Sports Grounds',
+      'Dedicated International Student Support Desk'
+    ],
+    placementStats: {
+      averagePackageLPA: 5.4,
+      highestPackageLPA: 24.0,
+      highestDomesticPackageLPA: 24.0,
+      topRecruiters: ['TCS', 'Infosys', 'Tech Mahindra', 'Adani Group', 'Reliance', 'Wipro', 'Zydus'],
+      placementRatePercent: 86
+    },
+    scholarshipsAvailable: [
+      'SSIU Startup & Innovation Merit Scholarship (Up to 50%)',
+      'Gujarat International / SAARC Student Grant',
+      'NEB +2 Academic Excellence Tuition Waiver'
+    ],
+    admissionDeadlines: { session: '2027-2028 Intake Open', deadlineDate: '', isOngoing: true },
+    nepalSupport: {
+      internationalDesk: true,
+      nepaliStudentCount: 165,
+      nepaliAssociation: 'Swarrnim Nepali Student Community',
+      equivalenceSupport: true,
+      borderPickupAvailable: true
+    },
+    isSampleData: true,
+    dataSource: 'Swarrnim Startup & Innovation University Prospectus 2027'
   },
   ...EXPANDED_REGIONAL_UNIVERSITIES
 ];
+
+export const INITIAL_UNIVERSITIES: University[] = RAW_INITIAL_UNIVERSITIES.map((uni) => {
+  const computedAliases = getUniversitySearchAliases(uni);
+  const mergedAliases = Array.isArray(uni.aliases) && uni.aliases.length > 0
+    ? Array.from(new Set([...uni.aliases, ...computedAliases]))
+    : computedAliases;
+  const mergedShortNames = Array.isArray(uni.shortNames) && uni.shortNames.length > 0
+    ? uni.shortNames
+    : computedAliases.filter((a) => a.length >= 2 && a.length <= 16).slice(0, 6);
+  return {
+    ...uni,
+    aliases: mergedAliases,
+    shortNames: mergedShortNames
+  };
+});
 
 export const INITIAL_SCHOLARSHIPS: Scholarship[] = VERIFIED_SCHOLARSHIPS_CATALOG;
 

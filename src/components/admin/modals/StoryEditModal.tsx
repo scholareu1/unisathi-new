@@ -67,7 +67,7 @@ export const StoryEditModal: React.FC<StoryEditModalProps> = ({
     } else {
       setTitle('');
       setCaption('');
-      setHighlight('Verified 2026 Update');
+      setHighlight('Verified 2027 Update');
       setTag('LIVE');
       setAuthor('Birgunj Head Desk');
       setImageUrl('https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=1000&auto=format&fit=crop&q=80');
@@ -236,7 +236,7 @@ export const StoryEditModal: React.FC<StoryEditModalProps> = ({
                 data-testid="story-edit-title-input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. COMPEX 2026 Scholarship Alert"
+                placeholder="e.g. COMPEX 2027 Scholarship Alert"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-600"
               />
             </div>

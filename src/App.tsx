@@ -7,10 +7,6 @@ import React, { useState, useEffect, Suspense, lazy, useCallback } from 'react';
 import { UniKhojProvider, useUniKhoj, NavigationTab } from './context/UniKhojContext.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { HomeView } from './components/HomeView.tsx';
-import { UniversityDirectory } from './components/UniversityDirectory.tsx';
-import { UniversityCompareView } from './components/UniversityCompareView.tsx';
-import { AdmissionAssistanceView } from './components/AdmissionAssistanceView.tsx';
-import { UserDashboard } from './components/UserDashboard.tsx';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp.tsx';
 import { Footer } from './components/Footer.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
@@ -19,6 +15,17 @@ import { UniKhojGlassLoader } from './components/loading/UniKhojGlassLoader.tsx'
 import { HEAVY_TASK_LOADER_THRESHOLD_MS } from './utils/performanceOptimization.ts';
 import { registerPushServiceWorker } from './utils/pushNotifications.ts';
 import { isAccountSubViewPath } from './utils/accountNavigation.ts';
+import {
+  CHUNK_RELOAD_STORAGE_KEY,
+  computeRetryDelayMs,
+  isChunkOrRateLimitError,
+  shouldAttemptSingleShotReload
+} from './utils/resilience.ts';
+import {
+  installGlobalBehaviorTracking,
+  stitchBehaviorIdentity,
+  trackPageView
+} from './services/behaviorTracker.ts';
 import {
   AUTH_REQUIRED_TRACKING_MESSAGE,
   AUTH_REQUIRED_TRACKING_TITLE,
@@ -45,20 +52,53 @@ import {
   findScholarshipBySlugOrId
 } from './seo/universitySeo.ts';
 
-// Safe lazy loader that retries once if a chunk request transiently fails, preventing initial page-load module bursts
+// Safe lazy loader with bounded exponential backoff on transient 429/network errors
+// and a single-shot reload guard for stale chunk hashes so users never hit a white screen.
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ): React.LazyExoticComponent<T> {
   return lazy(async () => {
-    try {
-      return await importer();
-    } catch {
-      await new Promise((r) => setTimeout(r, 350));
-      return await importer();
+    const maxRetries = 2;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await importer();
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxRetries) {
+          const delay = computeRetryDelayMs(attempt, 450, 2200) + Math.floor(Math.random() * 180);
+          await new Promise((r) => setTimeout(r, delay));
+        }
+      }
     }
+
+    if (typeof window !== 'undefined' && isChunkOrRateLimitError(lastError)) {
+      try {
+        const lastReload = window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY);
+        if (shouldAttemptSingleShotReload(lastReload)) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // fall through to ErrorBoundary fallback
+      }
+    }
+    throw lastError;
   });
 }
 
+const UniversityDirectory = lazyWithRetry(() =>
+  import('./components/UniversityDirectory.tsx').then((m) => ({ default: m.UniversityDirectory }))
+);
+const UniversityCompareView = lazyWithRetry(() =>
+  import('./components/UniversityCompareView.tsx').then((m) => ({ default: m.UniversityCompareView }))
+);
+const AdmissionAssistanceView = lazyWithRetry(() =>
+  import('./components/AdmissionAssistanceView.tsx').then((m) => ({ default: m.AdmissionAssistanceView }))
+);
+const UserDashboard = lazyWithRetry(() =>
+  import('./components/UserDashboard.tsx').then((m) => ({ default: m.UserDashboard }))
+);
 const ScholarshipDirectory = lazyWithRetry(() =>
   import('./components/ScholarshipDirectory.tsx').then((m) => ({ default: m.ScholarshipDirectory }))
 );
@@ -201,19 +241,73 @@ function UniKhojApp() {
   const [globalLocation, setGlobalLocation] = useState('All');
   const [globalBudget, setGlobalBudget] = useState<number | undefined>(undefined);
 
-  // Register UniKhoj service worker for Web Push & mobile PWA notifications
+  // Register UniKhoj service worker for Web Push & mobile PWA notifications in production builds only
   useEffect(() => {
-    void registerPushServiceWorker();
+    if (import.meta.env.PROD) {
+      void registerPushServiceWorker();
+    }
   }, []);
 
-  // Clean body overflow management only when an actual modal dialog is open
+  // Install lightweight batched student behavior tracker (automatically ignores /admin routes)
   useEffect(() => {
-    if (!isChildModalOpen && !selectedUniForModal) {
+    return installGlobalBehaviorTracking();
+  }, []);
+
+  // Track page_view & flush prior dwell_time on active route / tab / university modal change
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (activeTab === 'admin' || window.location.pathname.startsWith('/admin')) return;
+    if (selectedUniForModal) {
+      trackPageView({
+        pagePath: buildUniversitySeoPath(selectedUniForModal),
+        entityType: 'university',
+        entityId: selectedUniForModal.id,
+        entityName: selectedUniForModal.name
+      });
+      return;
+    }
+    const pagePath = activeTab === 'home' ? '/' : `/${activeTab}`;
+    const labelMap: Record<string, string> = {
+      home: 'Home Portal',
+      universities: 'University Directory',
+      scholarships: 'Scholarships Directory',
+      compare: 'University Comparison',
+      unimatch: 'UniMatch Finder',
+      connect: 'Connect With Students',
+      admission: 'Admission Assistance',
+      account: 'Student Account',
+      about: 'About UniKhoj'
+    };
+    trackPageView({
+      pagePath,
+      entityType: 'page',
+      entityName: labelMap[activeTab] || activeTab
+    });
+  }, [activeTab, selectedUniForModal]);
+
+  // Retroactively stitch anonymous browsing history when a student authenticates
+  const lastStitchedUserRef = React.useRef<string>('');
+  useEffect(() => {
+    if (!currentUser?.id && !currentUser?.email) return;
+    const key = `${currentUser.id || ''}:${currentUser.email || ''}`;
+    if (lastStitchedUserRef.current === key) return;
+    lastStitchedUserRef.current = key;
+    void stitchBehaviorIdentity({
+      name: currentUser.name || null,
+      email: currentUser.email || null,
+      phone: currentUser.phone || null
+    });
+  }, [currentUser?.id, currentUser?.email, currentUser?.name, currentUser?.phone]);
+
+  // Clean body overflow management only when an actual modal dialog is closed and no nav scroll lock is active
+  useEffect(() => {
+    if (
+      !isChildModalOpen &&
+      !selectedUniForModal &&
+      document.documentElement.style.overflow !== 'hidden'
+    ) {
       document.body.style.overflow = '';
     }
-    return () => {
-      document.body.style.overflow = '';
-    };
   }, [isChildModalOpen, selectedUniForModal]);
 
   // Listen for child modal visibility events (e.g. CWS Mentor Connect modal)
@@ -461,7 +555,7 @@ function UniKhojApp() {
     <div
       onTouchStart={handleAppTouchStart}
       onTouchEnd={handleAppTouchEnd}
-      className="relative z-0 min-h-[100dvh] flex flex-col justify-between bg-transparent text-slate-900 selection:bg-orange-500 selection:text-white overflow-x-hidden w-full max-w-full m-0 p-0 overscroll-x-none"
+      className="relative z-0 min-h-[100dvh] flex flex-col justify-between bg-transparent text-slate-900 selection:bg-orange-500 selection:text-white overflow-x-clip w-full max-w-full m-0 p-0 overscroll-x-none"
     >
       {/* Root Fixed Ambient Background Light Orbs — Clean airy canvas with soft pearl-sky & cool-indigo light orbs so frosted glass and 135deg white specular shine visibly pop */}
       <div
@@ -505,7 +599,7 @@ function UniKhojApp() {
 
       {/* Main Content Area — Transparent Page Wrappers so Root Ambient Mesh Shows Through Every Route */}
       <main
-        className={`flex-1 min-h-[100dvh] w-full max-w-full m-0 overflow-x-hidden relative bg-transparent ${
+        className={`flex-1 min-h-[100dvh] w-full max-w-full m-0 overflow-x-clip relative bg-transparent ${
           activeTab === 'admin' ? 'pb-0' : 'pb-[112px] sm:pb-14'
         }`}
       >
@@ -514,7 +608,7 @@ function UniKhojApp() {
 
         <div
           data-testid={`active-tab-container-${activeTab}`}
-          className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-transparent"
+          className="min-h-[100dvh] w-full max-w-full overflow-x-clip bg-transparent"
         >
           {/* Cached Primary Tabs: Kept mounted once visited to preserve scroll position & state with 200ms blur/fade */}
           {visitedTabs.home && (
@@ -541,13 +635,15 @@ function UniKhojApp() {
               data-testid="tab-panel-universities"
               className={activeTab === 'universities' ? 'block flipkart-tab-transition tab-micro-fade' : 'hidden'}
             >
-              <UniversityDirectory 
-                initialSearch={globalSearch}
-                initialStream={globalStream}
-                initialDegree={globalDegree}
-                initialLocation={globalLocation}
-                initialBudget={globalBudget}
-              />
+              <Suspense fallback={<NonBlockingSkeletonFallback activeTab="universities" />}>
+                <UniversityDirectory 
+                  initialSearch={globalSearch}
+                  initialStream={globalStream}
+                  initialDegree={globalDegree}
+                  initialLocation={globalLocation}
+                  initialBudget={globalBudget}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -556,7 +652,9 @@ function UniKhojApp() {
               data-testid="tab-panel-compare"
               className={activeTab === 'compare' ? 'block flipkart-tab-transition tab-micro-fade' : 'hidden'}
             >
-              <UniversityCompareView />
+              <Suspense fallback={<NonBlockingSkeletonFallback activeTab="compare" />}>
+                <UniversityCompareView />
+              </Suspense>
             </div>
           )}
 
@@ -565,7 +663,9 @@ function UniKhojApp() {
               data-testid="tab-panel-dashboard"
               className={activeTab === 'dashboard' ? 'block flipkart-tab-transition tab-micro-fade' : 'hidden'}
             >
-              <UserDashboard />
+              <Suspense fallback={<NonBlockingSkeletonFallback activeTab="dashboard" />}>
+                <UserDashboard />
+              </Suspense>
             </div>
           )}
 
@@ -574,10 +674,12 @@ function UniKhojApp() {
               data-testid="tab-panel-admission"
               className={activeTab === 'admission' ? 'block flipkart-tab-transition tab-micro-fade' : 'hidden'}
             >
-              <AdmissionAssistanceView
-                resetKey={tabResetKeys.admission || 0}
-                onRequireAuth={openTrackingAuthModal}
-              />
+              <Suspense fallback={<NonBlockingSkeletonFallback activeTab="admission" />}>
+                <AdmissionAssistanceView
+                  resetKey={tabResetKeys.admission || 0}
+                  onRequireAuth={openTrackingAuthModal}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -703,6 +805,9 @@ function UniKhojApp() {
             onClose={closeAdmissionInquiry}
             mode={admissionInquiryState.mode}
             targetUniversity={admissionInquiryState.targetUniversity}
+            targetUniversityId={admissionInquiryState.targetUniversityId}
+            targetCountryCode={admissionInquiryState.targetCountryCode}
+            targetCountryName={admissionInquiryState.targetCountryName}
             targetCourse={admissionInquiryState.targetCourse}
             sourceFeature={admissionInquiryState.sourceFeature}
           />

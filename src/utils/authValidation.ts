@@ -1,5 +1,6 @@
 import type { UserAccount, StudentLead } from '../types/index.ts';
 import { normalizeStudentProfile } from './careerAdviceFlow.ts';
+import { validateRequiredNepalPhone } from './phoneValidation.ts';
 
 export interface PasswordValidationResult {
   minLength: boolean;
@@ -329,6 +330,7 @@ export function isValidEmailFormat(email: string): boolean {
 export function validateSignUpFormFields(fields: {
   fullName: string;
   email: string;
+  phone: string;
   city: string;
   qualification: string;
   targetCourse: string;
@@ -349,6 +351,14 @@ export function validateSignUpFormFields(fields: {
     return {
       isValid: false,
       errorMessage: 'Please enter a valid email address (e.g., student@gmail.com).'
+    };
+  }
+
+  const phoneCheck = validateRequiredNepalPhone(fields.phone);
+  if (!phoneCheck.valid) {
+    return {
+      isValid: false,
+      errorMessage: phoneCheck.error || 'WhatsApp / Phone number is required'
     };
   }
 

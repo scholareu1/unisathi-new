@@ -31,11 +31,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
 
           <h1 className="text-xl sm:text-3xl lg:text-4xl font-black text-[#0B2545] tracking-tight leading-tight font-display">
-            Your Journey to India&apos;s Best Universities Starts Here.
+            Your Journey to the Best Global Universities Starts Here.
           </h1>
 
           <p className="text-[11px] sm:text-sm text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Discover verified NAAC A++ universities, compare INR tuition fees, unlock Embassy (COMPEX/ICCR) scholarships, and connect with senior Nepali mentors.
+            Explore verified global universities across India, the USA, UK, Canada, Australia, and beyond — compare courses, discover scholarships, and plan your study-abroad journey with confidence.
           </p>
 
           {/* Primary Action Buttons */}
@@ -81,12 +81,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="text-[10px] sm:text-[11px] text-slate-500 font-semibold">Accredited Campuses</div>
           </div>
           <div className="p-2 sm:p-2.5 bg-white rounded-xl border border-slate-100 shadow-2xs">
-            <div className="text-lg sm:text-xl font-black text-[#F97316] font-display">100% Free</div>
+            <div className="text-lg sm:text-xl font-black text-[#F97316] font-display">Free</div>
             <div className="text-[10px] sm:text-[11px] text-slate-500 font-semibold">Direct University Counseling</div>
           </div>
           <div className="p-2 sm:p-2.5 bg-white rounded-xl border border-slate-100 shadow-2xs">
             <div className="text-lg sm:text-xl font-black text-emerald-700 font-display">TU / AIU</div>
-            <div className="text-[10px] sm:text-[11px] text-slate-500 font-semibold">Equivalence Guaranteed</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 font-semibold">Equivalence Guidance</div>
           </div>
         </div>
 

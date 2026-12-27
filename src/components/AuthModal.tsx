@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { authService, studentService } from '../services/supabaseService.ts';
-import { supabase, isSupabaseConfigured } from '../services/supabaseClient.ts';
+import { supabase, isSupabaseConfigured, CUSTOM_SMTP_SENDER } from '../services/supabaseClient.ts';
 import { UserAccount } from '../types/index.ts';
 import { isStudentProfileComplete, normalizeStudentProfile } from '../utils/careerAdviceFlow.ts';
 import {
@@ -43,11 +43,11 @@ import {
 import {
   sanitizeNepalPhoneInput,
   getNepalPhoneMaxLength,
-  validateNepalPhone
+  validateRequiredNepalPhone
 } from '../utils/phoneValidation.ts';
 
 // Verified Custom Domain Sender Configuration (DMARC/SPF/DKIM Aligned)
-const VERIFIED_SMTP_SENDER = 'no-reply@unikhoj.com';
+const VERIFIED_SMTP_SENDER = CUSTOM_SMTP_SENDER;
 const SENDER_DISPLAY_NAME = 'UniKhoj';
 
 interface AuthModalProps {
@@ -119,6 +119,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // Standardized Auth & Registration fields
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const signupPhoneRef = useRef<HTMLInputElement | null>(null);
+  const completeProfilePhoneRef = useRef<HTMLInputElement | null>(null);
   const [email, setEmail] = useState('');
   const [verificationEmail, setVerificationEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -202,6 +205,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       setErrorMessage('');
+      setPhoneError('');
       setInfoMessage('');
       setOtpDigits(['', '', '', '', '', '']);
       setPassword('');
@@ -395,32 +399,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     // Branch B: Strict 2-Step Student Account Registration (Step 1: Validate ALL fields + Password + Confirm Password)
     if (emailAction === 'signup') {
+      const phoneCheck = validateRequiredNepalPhone(phone);
       const signUpValidation = validateSignUpFormFields({
         fullName,
         email: trimmedEmail,
+        phone,
         city,
         qualification,
         targetCourse,
         password,
         confirmPassword
       });
+      if (!phoneCheck.valid) {
+        setPhoneError(phoneCheck.error || 'WhatsApp / Phone number is required');
+      } else {
+        setPhoneError('');
+      }
       if (!signUpValidation.isValid) {
         setErrorMessage(signUpValidation.errorMessage || 'Please complete all required registration fields.');
-        return;
-      }
-      const rawPhone = phone.trim() && phone.trim() !== '+977' ? phone.trim() : '';
-      if (rawPhone) {
-        const phoneCheck = validateNepalPhone(rawPhone);
-        if (!phoneCheck.valid) {
-          setErrorMessage(phoneCheck.error!);
-          return;
+        if (!phoneCheck.valid && signupPhoneRef.current) {
+          signupPhoneRef.current.focus();
+          signupPhoneRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+        return;
       }
 
       inFlightAuthRef.current = true;
       setIsLoading(true);
       try {
-        const cleanPhone = rawPhone ? validateNepalPhone(rawPhone).normalized : '';
+        const cleanPhone = phoneCheck.normalized;
 
         if (isSupabaseConfigured()) {
           const signUpRes = await authService.signUpWithEmail(
@@ -778,12 +785,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       qualification,
       targetCourse
     });
+    const phoneCheck = validateRequiredNepalPhone(phone);
+    if (!phoneCheck.valid) {
+      setPhoneError(phoneCheck.error || 'WhatsApp / Phone number is required');
+    } else {
+      setPhoneError('');
+    }
     if (!profileValidation.isValid) {
       setErrorMessage(profileValidation.errorMessage || 'Please complete all required profile fields.');
       return;
     }
     if (!email.trim() || !email.includes('@')) {
       setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+    if (!phoneCheck.valid) {
+      setErrorMessage(phoneCheck.error || 'WhatsApp / Phone number is required');
+      if (completeProfilePhoneRef.current) {
+        completeProfilePhoneRef.current.focus();
+        completeProfilePhoneRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -795,7 +816,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           userIdCode: pendingUser?.userIdCode,
           full_name: fullName.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim() && phone.trim() !== '+977' ? phone.trim() : pendingUser?.phone || '',
+          phone: phoneCheck.normalized,
           city: city.trim(),
           qualification: qualification.trim(),
           target_course: targetCourse.trim()
@@ -951,6 +972,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setEmailAction('signin');
                   setConfirmPassword('');
                   setErrorMessage('');
+                  setPhoneError('');
                   setInfoMessage('');
                 }}
                 className={`flex-1 py-1.5 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
@@ -969,6 +991,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onClick={() => {
                   setEmailAction('signup');
                   setErrorMessage('');
+                  setPhoneError('');
                   setInfoMessage('');
                 }}
                 className={`flex-1 py-1.5 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
@@ -1078,6 +1101,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           </span>
                         </>
                       )}
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Not in Inbox? Check <strong className="text-slate-700">Spam / Promotions</strong> and search for{' '}
+                      <span className="font-mono font-semibold text-[#0B2545]">{VERIFIED_SMTP_SENDER}</span>.
                     </p>
                   </div>
                 </div>
@@ -1334,7 +1361,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {/* STEP: COMPLETE STUDENT PROFILE */}
           {step === 'complete_profile' && (
-            <form onSubmit={handleCompleteProfileSubmit} className="space-y-2.5">
+            <form onSubmit={handleCompleteProfileSubmit} noValidate className="space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-0.5 truncate">
@@ -1382,17 +1409,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-0.5 truncate">
-                    Phone / WhatsApp
+                    WhatsApp / Phone <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    ref={completeProfilePhoneRef}
                     type="tel"
                     inputMode="tel"
+                    required
+                    aria-required="true"
+                    aria-invalid={Boolean(phoneError)}
+                    aria-describedby={phoneError ? 'complete-profile-phone-error' : undefined}
+                    data-testid="complete-profile-phone"
                     maxLength={getNepalPhoneMaxLength(phone)}
                     value={phone}
-                    onChange={(e) => setPhone(sanitizeNepalPhoneInput(e.target.value))}
+                    onChange={(e) => {
+                      const next = sanitizeNepalPhoneInput(e.target.value);
+                      setPhone(next);
+                      if (phoneError && validateRequiredNepalPhone(next).valid) {
+                        setPhoneError('');
+                      }
+                    }}
                     placeholder="98XXXXXXXX or +97798XXXXXXXX"
-                    className="glass-auth-input w-full h-9 text-xs px-3 rounded-xl"
+                    className={`glass-auth-input w-full h-9 text-xs px-3 rounded-xl transition-colors ${
+                      phoneError ? '!border-rose-500 !bg-rose-50/50 focus:!border-rose-600 focus:!ring-rose-500/20' : ''
+                    }`}
                   />
+                  {phoneError && (
+                    <p
+                      id="complete-profile-phone-error"
+                      role="alert"
+                      data-testid="complete-profile-phone-error"
+                      className="mt-1 flex items-center gap-1 text-[10.5px] font-semibold text-rose-600 leading-tight"
+                    >
+                      <AlertCircle className="w-3 h-3 shrink-0" />
+                      <span>{phoneError}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1468,7 +1520,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {/* MAIN AUTH STEP: EMAIL & PASSWORD SIGN IN / REGISTRATION */}
           {step === 'auth' && (
-            <form onSubmit={handleEmailAuth} className="space-y-2.5">
+            <form onSubmit={handleEmailAuth} noValidate className="space-y-2.5">
               {/* Secondary inline mode helper */}
               <div className="flex items-center justify-between text-[11px] pb-1.5 border-b border-white/60">
                 <span className="text-slate-600 font-semibold">
@@ -1484,6 +1536,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onClick={() => {
                     setEmailAction(emailAction === 'signin' ? 'signup' : 'signin');
                     setErrorMessage('');
+                    setPhoneError('');
                     setInfoMessage('');
                   }}
                   className="font-bold text-[#0D9488] hover:text-[#0B2545] transition-colors cursor-pointer shrink-0"
@@ -1555,21 +1608,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-0.5 truncate">
-                        WhatsApp / Phone
+                        WhatsApp / Phone <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
-                        <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Phone className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${phoneError ? 'text-rose-500' : 'text-slate-500'}`} />
                         <input
+                          ref={signupPhoneRef}
                           type="tel"
                           inputMode="tel"
+                          required
+                          aria-required="true"
+                          aria-invalid={Boolean(phoneError)}
+                          aria-describedby={phoneError ? 'auth-signup-phone-error' : undefined}
                           data-testid="auth-signup-phone"
                           maxLength={getNepalPhoneMaxLength(phone)}
                           value={phone}
-                          onChange={(e) => setPhone(sanitizeNepalPhoneInput(e.target.value))}
+                          onChange={(e) => {
+                            const next = sanitizeNepalPhoneInput(e.target.value);
+                            setPhone(next);
+                            if (phoneError && validateRequiredNepalPhone(next).valid) {
+                              setPhoneError('');
+                            }
+                          }}
                           placeholder="98XXXXXXXX or +97798XXXXXXXX"
-                          className="glass-auth-input w-full h-9 text-xs pl-8 pr-3 rounded-xl"
+                          className={`glass-auth-input w-full h-9 text-xs pl-8 pr-3 rounded-xl transition-colors ${
+                            phoneError ? '!border-rose-500 !bg-rose-50/50 focus:!border-rose-600 focus:!ring-rose-500/20' : ''
+                          }`}
                         />
                       </div>
+                      {phoneError && (
+                        <p
+                          id="auth-signup-phone-error"
+                          role="alert"
+                          data-testid="auth-signup-phone-error"
+                          className="mt-1 flex items-center gap-1 text-[10.5px] font-semibold text-rose-600 leading-tight"
+                        >
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>{phoneError}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
 

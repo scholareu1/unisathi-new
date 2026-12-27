@@ -201,7 +201,7 @@ export const UniMatchWizard: React.FC<UniMatchWizardProps> = ({ onRequireAuth })
     const budgetDisplay = `₹${(profile.annualTuitionBudgetINR || UNIMATCH_DEFAULT_BUDGET_INR).toLocaleString('en-IN')}/yr`;
     return [
       `Analyzing your academic profile & ${scoreDisplay} score...`,
-      `Filtering ${universities.length}+ verified Indian universities...`,
+      `Filtering ${universities.length}+ verified Global universities...`,
       `Matching ${profile.preferredDegree} courses within your ${budgetDisplay} budget...`,
       `Checking SAARC & COMPEX scholarship eligibility...`,
       `Finalizing your best-fit university matches...`
@@ -578,7 +578,7 @@ export const UniMatchWizard: React.FC<UniMatchWizardProps> = ({ onRequireAuth })
   const handleVerifyAndBookCounseling = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerificationError('');
-    if (otpCode.trim() !== generatedOtp && otpCode.trim() !== '2026') {
+    if (otpCode.trim() !== generatedOtp && otpCode.trim() !== '2027') {
       setVerificationError(`Invalid verification code. Please enter ${generatedOtp}.`);
       return;
     }
@@ -614,7 +614,7 @@ export const UniMatchWizard: React.FC<UniMatchWizardProps> = ({ onRequireAuth })
       phone: contactPhone,
       cityNepal: contactCity,
       inquiryCategory: 'UniMatch Profile Guidance',
-      interestedUniversity: topUniNames || 'Top Matched Indian Universities',
+      interestedUniversity: topUniNames || 'Top Matched Global Universities',
       preferredUniversities: matchedResults.slice(0, 5).map((r) => r.university.name),
       course: `${profile.preferredDegree} (${profile.preferredStream})`,
       budget: `₹${profile.annualTuitionBudgetINR.toLocaleString('en-IN')} / Year`,
@@ -1565,7 +1565,7 @@ export const UniMatchWizard: React.FC<UniMatchWizardProps> = ({ onRequireAuth })
                               : '#3 Top Ranked University Match'}
                           </span>
                         </span>
-                        <span className="shrink-0">Verified 2026–27 SAARC Quota</span>
+                        <span className="shrink-0">Verified 2027 SAARC Quota</span>
                       </div>
                     )}
 

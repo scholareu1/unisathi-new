@@ -18,6 +18,16 @@ export type CountryIsoCode =
   | 'IT'
   | 'SG'
   | 'FI'
+  | 'DK'
+  | 'SE'
+  | 'CH'
+  | 'MY'
+  | 'PL'
+  | 'MT'
+  | 'CY'
+  | 'ES'
+  | 'HU'
+  | 'NO'
   | 'NP'
   | 'GLOBAL';
 
@@ -41,6 +51,16 @@ export function resolveCountryIsoCode(countryOrCode?: string): CountryIsoCode {
   if (raw === 'it' || raw === 'italy' || raw.includes('🇮🇹')) return 'IT';
   if (raw === 'sg' || raw === 'singapore' || raw.includes('🇸🇬')) return 'SG';
   if (raw === 'fi' || raw === 'finland' || raw.includes('🇫🇮')) return 'FI';
+  if (raw === 'dk' || raw === 'dnk' || raw === 'denmark' || raw.includes('🇩🇰')) return 'DK';
+  if (raw === 'se' || raw === 'swe' || raw === 'sweden' || raw.includes('🇸🇪')) return 'SE';
+  if (raw === 'ch' || raw === 'che' || raw === 'switzerland' || raw === 'swiss' || raw.includes('🇨🇭')) return 'CH';
+  if (raw === 'my' || raw === 'mys' || raw === 'malaysia' || raw.includes('🇲🇾')) return 'MY';
+  if (raw === 'pl' || raw === 'pol' || raw === 'poland' || raw.includes('🇵🇱')) return 'PL';
+  if (raw === 'mt' || raw === 'mlt' || raw === 'malta' || raw.includes('🇲🇹')) return 'MT';
+  if (raw === 'cy' || raw === 'cyp' || raw === 'cyprus' || raw.includes('🇨🇾')) return 'CY';
+  if (raw === 'es' || raw === 'esp' || raw === 'spain' || raw.includes('🇪🇸')) return 'ES';
+  if (raw === 'hu' || raw === 'hun' || raw === 'hungary' || raw.includes('🇭🇺')) return 'HU';
+  if (raw === 'no' || raw === 'nor' || raw === 'norway' || raw.includes('🇳🇴')) return 'NO';
   if (raw === 'np' || raw === 'nepal' || raw.includes('🇳🇵')) return 'NP';
   return 'GLOBAL';
 }
@@ -245,6 +265,98 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
             <rect width="24" height="16" fill="#FFFFFF" />
             <rect width="24" height="4" y="6" fill="#003580" />
             <rect width="4" height="16" x="6.5" fill="#003580" />
+          </svg>
+        );
+      case 'DK':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#C60C30" />
+            <rect width="24" height="3" y="6.5" fill="#FFFFFF" />
+            <rect width="3" height="16" x="7" fill="#FFFFFF" />
+          </svg>
+        );
+      case 'SE':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#006AA7" />
+            <rect width="24" height="3.2" y="6.4" fill="#FECC00" />
+            <rect width="3.2" height="16" x="6.8" fill="#FECC00" />
+          </svg>
+        );
+      case 'CH':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#D52B1E" />
+            <rect x="10.2" y="3" width="3.6" height="10" fill="#FFFFFF" />
+            <rect x="7" y="6.2" width="10" height="3.6" fill="#FFFFFF" />
+          </svg>
+        );
+      case 'MY':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#FFFFFF" />
+            <rect width="24" height="1.15" y="0" fill="#CC0001" />
+            <rect width="24" height="1.15" y="2.3" fill="#CC0001" />
+            <rect width="24" height="1.15" y="4.6" fill="#CC0001" />
+            <rect width="24" height="1.15" y="6.9" fill="#CC0001" />
+            <rect width="24" height="1.15" y="9.2" fill="#CC0001" />
+            <rect width="24" height="1.15" y="11.5" fill="#CC0001" />
+            <rect width="24" height="1.15" y="13.8" fill="#CC0001" />
+            <rect width="11.5" height="8.05" fill="#010066" />
+            <circle cx="4.8" cy="4.05" r="2.4" fill="#FFCC00" />
+            <circle cx="5.55" cy="4.05" r="1.95" fill="#010066" />
+            <circle cx="8.2" cy="4.05" r="1.25" fill="#FFCC00" />
+          </svg>
+        );
+      case 'PL':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="8" y="0" fill="#FFFFFF" />
+            <rect width="24" height="8" y="8" fill="#DC143C" />
+          </svg>
+        );
+      case 'MT':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="12" height="16" x="0" fill="#FFFFFF" />
+            <rect width="12" height="16" x="12" fill="#CF142B" />
+            <path d="M3.6,2.2 H4.8 V3.4 H6 V4.6 H4.8 V5.8 H3.6 V4.6 H2.4 V3.4 H3.6 Z" fill="#CBD5E1" stroke="#CF142B" strokeWidth="0.35" />
+          </svg>
+        );
+      case 'CY':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#FFFFFF" />
+            <path d="M6.5,9.8 L8.5,8.2 L11.5,7.4 L14.5,6.6 L17.6,5 L16.2,7.2 L14.8,8.7 L12.2,9.8 L9.2,10.2 Z" fill="#D57800" />
+            <path d="M8.4,12 C10,12.8 11.4,12.8 12,11.6 M15.6,12 C14,12.8 12.6,12.8 12,11.6" fill="none" stroke="#4E5B31" strokeWidth="0.95" strokeLinecap="round" />
+          </svg>
+        );
+      case 'ES':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="4" y="0" fill="#AA151B" />
+            <rect width="24" height="8" y="4" fill="#F1BF00" />
+            <rect width="24" height="4" y="12" fill="#AA151B" />
+            <rect x="5.6" y="6.1" width="2.8" height="3.8" rx="0.8" fill="#AA151B" stroke="#854D0E" strokeWidth="0.4" />
+            <circle cx="7" cy="7.5" r="0.65" fill="#F1BF00" />
+          </svg>
+        );
+      case 'HU':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="5.33" y="0" fill="#CE2939" />
+            <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
+            <rect width="24" height="5.33" y="10.67" fill="#477050" />
+          </svg>
+        );
+      case 'NO':
+        return (
+          <svg viewBox="0 0 24 16" className="w-full h-full block" aria-hidden="true">
+            <rect width="24" height="16" fill="#BA0C2F" />
+            <rect width="24" height="4.4" y="5.8" fill="#FFFFFF" />
+            <rect width="4.4" height="16" x="6" fill="#FFFFFF" />
+            <rect width="24" height="2.2" y="6.9" fill="#00205B" />
+            <rect width="2.2" height="16" x="7.1" fill="#00205B" />
           </svg>
         );
       case 'NP':

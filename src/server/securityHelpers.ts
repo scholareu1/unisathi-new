@@ -204,6 +204,8 @@ export const ApplicationCreateSchema = z
     selectedUniversityName: z.string().trim().max(200).optional(),
     selectedCourseId: z.string().trim().max(120).optional(),
     selectedCourseName: z.string().trim().max(200).optional(),
+    countryCode: z.string().trim().max(12).optional(),
+    countryName: z.string().trim().max(80).optional(),
     currentQualification: z.string().trim().max(120).optional(),
     marksPercentage: z.coerce.number().min(0).max(100).optional(),
     counselorNotes: z.string().trim().max(1000).optional(),
@@ -220,6 +222,9 @@ const AdmissionInquiryDto = z
     percentage_gpa: z.string().trim().max(40).optional(),
     target_course: z.string().trim().max(160).optional(),
     target_university: z.string().trim().min(1).max(200),
+    university_id: z.string().trim().max(120).optional(),
+    country_code: z.string().trim().max(12).optional(),
+    country_name: z.string().trim().max(80).optional(),
     source_feature: z.string().trim().min(1).max(80),
     message: z.string().trim().max(2000).optional()
   })

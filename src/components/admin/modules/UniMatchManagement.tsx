@@ -230,7 +230,7 @@ export const UniMatchManagement: React.FC<UniMatchManagementProps> = ({
   const handleResetDefaults = () => {
     setDraftRules(DEFAULT_UNIMATCH_RULES);
     onUpdateUniMatchConfig(DEFAULT_UNIMATCH_RULES);
-    setSavedNotice('Reset UniMatch weights to verified 2026 baseline.');
+    setSavedNotice('Reset UniMatch weights to verified 2027 baseline.');
     setTimeout(() => setSavedNotice(null), 3200);
   };
 

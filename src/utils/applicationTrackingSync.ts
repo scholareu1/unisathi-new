@@ -8,14 +8,14 @@ import type {
 
 export const LEGACY_MOCK_INQUIRY_IDS = new Set([
   'INQ-516658',
-  'INQ-2026-001',
-  'INQ-2026-002',
-  'INQ-2026-003',
+  'INQ-2027-001',
+  'INQ-2027-002',
+  'INQ-2027-003',
   'INQ-NP-101',
   'INQ-NP-102',
   'INQ-NP-103',
-  'ADM-2026-081',
-  'ADM-2026-079'
+  'ADM-2027-081',
+  'ADM-2027-079'
 ]);
 
 const LEGACY_MOCK_NAMES = new Set(['rohan thapa', 'aarav subedi']);
@@ -206,6 +206,8 @@ export interface BuildApplicationSubmissionParams {
   permanentAddressNepal?: string;
   targetUniversityName: string;
   targetUniversityId?: string;
+  countryCode?: string;
+  countryName?: string;
   targetCourseName: string;
   targetCourseId?: string;
   currentQualification?: string;
@@ -287,6 +289,8 @@ export function buildTrackedApplicationFromSubmission(
       matchedCourse?.name ||
       params.currentUser?.courseInterest ||
       'Bachelor Program',
+    countryCode: params.countryCode || matchedUni?.countryCode || 'IN',
+    countryName: params.countryName || matchedUni?.countryName || matchedUni?.country || 'India',
     currentQualification:
       params.currentQualification ||
       params.currentUser?.qualification ||

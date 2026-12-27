@@ -68,10 +68,10 @@ export const HomeViewComponent: React.FC<HomeViewProps> = ({
             <div className="space-y-1.5 max-w-2xl text-center md:text-left">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                 <Sparkles className="w-3 h-3 text-emerald-400" />
-                <span>Verified 2026-2027 Admissions Guide</span>
+                <span>2027 Admissions Guide</span>
               </div>
               <h3 className="text-base sm:text-xl font-extrabold text-white">
-                Join Our Community &amp; Download the 50+ Indian Scholarships Guide
+                Join Our Community &amp; Download the 50+ Global Scholarships Guide
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed">
                 Full criteria on Embassy COMPEX, ICCR Golden Jubilee, and institutional tuition waivers up to 100% for Nepali students.
@@ -109,7 +109,7 @@ export const HomeViewComponent: React.FC<HomeViewProps> = ({
                 Have Questions About Hostels, Food, or TU Equivalence?
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Chat with verified seniors from Pokhara, Kathmandu, and Chitwan currently enrolled at Indian campuses.
+                Chat with verified seniors from Pokhara, Kathmandu, and Chitwan currently enrolled at Global campuses.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
@@ -124,7 +124,7 @@ export const HomeViewComponent: React.FC<HomeViewProps> = ({
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <span className="text-[11px] text-slate-300">
-                  100% Free &amp; WhatsApp Protected
+                  Free Guidance &amp; WhatsApp Protected
                 </span>
               </div>
             </div>
@@ -162,7 +162,7 @@ export const HomeViewComponent: React.FC<HomeViewProps> = ({
                         </div>
                       </div>
                       <div className="text-[10px] text-slate-300 truncate max-w-[140px]">
-                        {(m?.currentUniversity || 'Indian University').split('(')[0]}
+                        {(m?.currentUniversity || 'Global University').split('(')[0]}
                       </div>
                     </div>
                   );

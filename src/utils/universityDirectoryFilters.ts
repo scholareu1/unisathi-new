@@ -24,34 +24,40 @@ export interface GlobalStudyDestination {
 }
 
 export const GLOBAL_STUDY_DESTINATIONS: GlobalStudyDestination[] = [
-  { id: 'australia', name: 'Australia', code: 'AU', intakeText: 'Feb & Jul Intakes', status: 'coming_soon' },
-  { id: 'uk', name: 'UK', code: 'GB', intakeText: 'Sep & Jan Intakes', status: 'coming_soon' },
-  { id: 'usa', name: 'USA', code: 'US', intakeText: 'Fall & Spring Intakes', status: 'coming_soon' },
-  { id: 'canada', name: 'Canada', code: 'CA', intakeText: 'Fall & Winter Intakes', status: 'coming_soon' },
-  { id: 'germany', name: 'Germany', code: 'DE', intakeText: 'Winter & Summer', status: 'coming_soon' },
-  { id: 'south-korea', name: 'South Korea', code: 'KR', intakeText: 'Mar & Sep Intakes', status: 'coming_soon' },
-  { id: 'japan', name: 'Japan', code: 'JP', intakeText: 'Apr & Oct Intakes', status: 'coming_soon' },
-  { id: 'france', name: 'France', code: 'FR', intakeText: 'Sep & Spring Intakes', status: 'coming_soon' },
-  { id: 'new-zealand', name: 'New Zealand', code: 'NZ', intakeText: 'Feb & Jul Intakes', status: 'coming_soon' },
-  { id: 'ireland', name: 'Ireland', code: 'IE', intakeText: 'Sep & Jan Intakes', status: 'coming_soon' },
-  { id: 'china', name: 'China', code: 'CN', intakeText: 'Sep & Mar Intakes', status: 'coming_soon' },
-  { id: 'uae', name: 'UAE', code: 'AE', intakeText: 'Sep, Jan & May', status: 'coming_soon' },
-  { id: 'netherlands', name: 'Netherlands', code: 'NL', intakeText: 'Sep & Feb Intakes', status: 'coming_soon' },
-  { id: 'italy', name: 'Italy', code: 'IT', intakeText: 'Sep & Feb Intakes', status: 'coming_soon' },
-  { id: 'singapore', name: 'Singapore', code: 'SG', intakeText: 'Aug & Jan Intakes', status: 'coming_soon' },
-  { id: 'finland', name: 'Finland', code: 'FI', intakeText: 'Aug & Jan Intakes', status: 'coming_soon' },
+  { id: 'australia', name: 'Australia', code: 'AU', intakeText: 'Feb & Jul Intakes', status: 'active' },
+  { id: 'uk', name: 'UK', code: 'GB', intakeText: 'Sep & Jan Intakes', status: 'active' },
+  { id: 'usa', name: 'USA', code: 'US', intakeText: 'Fall & Spring Intakes', status: 'active' },
+  { id: 'canada', name: 'Canada', code: 'CA', intakeText: 'Fall & Winter Intakes', status: 'active' },
+  { id: 'germany', name: 'Germany', code: 'DE', intakeText: 'Winter & Summer', status: 'active' },
+  { id: 'south-korea', name: 'South Korea', code: 'KR', intakeText: 'Mar & Sep Intakes', status: 'active' },
+  { id: 'japan', name: 'Japan', code: 'JP', intakeText: 'Apr & Oct Intakes', status: 'active' },
+  { id: 'france', name: 'France', code: 'FR', intakeText: 'Sep & Spring Intakes', status: 'active' },
+  { id: 'new-zealand', name: 'New Zealand', code: 'NZ', intakeText: 'Feb & Jul Intakes', status: 'active' },
+  { id: 'ireland', name: 'Ireland', code: 'IE', intakeText: 'Sep & Jan Intakes', status: 'active' },
+  { id: 'china', name: 'China', code: 'CN', intakeText: 'Sep & Mar Intakes', status: 'active' },
+  { id: 'uae', name: 'UAE', code: 'AE', intakeText: 'Sep, Jan & May', status: 'active' },
+  { id: 'netherlands', name: 'Netherlands', code: 'NL', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'italy', name: 'Italy', code: 'IT', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'singapore', name: 'Singapore', code: 'SG', intakeText: 'Aug & Jan Intakes', status: 'active' },
+  { id: 'finland', name: 'Finland', code: 'FI', intakeText: 'Aug & Jan Intakes', status: 'active' },
+  { id: 'denmark', name: 'Denmark', code: 'DK', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'sweden', name: 'Sweden', code: 'SE', intakeText: 'Aug & Jan Intakes', status: 'active' },
+  { id: 'switzerland', name: 'Switzerland', code: 'CH', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'malaysia', name: 'Malaysia', code: 'MY', intakeText: 'Feb, Jul & Oct', status: 'active' },
+  { id: 'poland', name: 'Poland', code: 'PL', intakeText: 'Oct & Feb Intakes', status: 'active' },
+  { id: 'malta', name: 'Malta', code: 'MT', intakeText: 'Oct, Feb & May', status: 'active' },
+  { id: 'cyprus', name: 'Cyprus', code: 'CY', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'spain', name: 'Spain', code: 'ES', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'hungary', name: 'Hungary', code: 'HU', intakeText: 'Sep & Feb Intakes', status: 'active' },
+  { id: 'norway', name: 'Norway', code: 'NO', intakeText: 'Aug & Jan Intakes', status: 'active' },
 ];
 
 /**
- * Dynamically formats the current month & year for the Explore Universities
- * meta strip (e.g. "Latest: December 2026") so it rolls over automatically.
+ * Returns an evergreen admission year badge for the Explore Universities
+ * meta strip instead of specific month labels.
  */
-export function formatLatestMonthYear(date: Date = new Date()): string {
-  const monthYear = date.toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-  return `Latest: ${monthYear}`;
+export function formatLatestMonthYear(_date: Date = new Date()): string {
+  return 'Latest 2027';
 }
 
 /**
@@ -63,30 +69,40 @@ export function formatAvailableUniversitiesLabel(
   fallbackCount = 785
 ): string {
   const resolved = Number.isFinite(count) && count > 0 ? Math.floor(count) : fallbackCount;
-  return `${resolved} Indian Universities Available`;
+  return `${resolved} Global Universities Available`;
 }
 
 /**
- * Filters the 16 upcoming global study destinations cleanly by search term
- * without being overridden by India-specific university filters.
+ * Filters active global study destinations cleanly by search term.
+ */
+export function filterActiveDestinations(
+  destinations: readonly GlobalStudyDestination[],
+  searchTerm: string
+): GlobalStudyDestination[] {
+  const normalized = searchTerm.trim().toLowerCase();
+  const activeOnly = destinations.filter(
+    (d) => d.status.trim().toLowerCase() === 'active'
+  );
+
+  if (!normalized) {
+    return activeOnly;
+  }
+
+  return activeOnly.filter((d) => {
+    const haystack = `${d.name} ${d.id} ${d.code} ${d.intakeText}`.toLowerCase();
+    return haystack.includes(normalized);
+  });
+}
+
+/**
+ * Filters global study destinations cleanly by search term.
+ * All 16 international destinations are now active; returns matching active destinations.
  */
 export function filterUpcomingDestinations(
   destinations: readonly GlobalStudyDestination[],
   searchTerm: string
 ): GlobalStudyDestination[] {
-  const normalized = searchTerm.trim().toLowerCase();
-  const upcomingOnly = destinations.filter(
-    (d) => d.status.trim().toLowerCase() === 'coming_soon'
-  );
-
-  if (!normalized) {
-    return upcomingOnly;
-  }
-
-  return upcomingOnly.filter((d) => {
-    const haystack = `${d.name} ${d.id} ${d.code} ${d.intakeText}`.toLowerCase();
-    return haystack.includes(normalized);
-  });
+  return filterActiveDestinations(destinations, searchTerm);
 }
 
 /**

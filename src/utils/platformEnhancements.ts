@@ -168,7 +168,7 @@ export function resolveScholarshipMeta(sch: Scholarship): ScholarshipResolvedMet
 
 /**
  * Places the country's flag icon directly next to the Scholarship Title/Name
- * (e.g., "COMPEX Scholarship Scheme 2026 🇮🇳") without duplicating if already present.
+ * (e.g., "COMPEX Scholarship Scheme 2027 🇮🇳") without duplicating if already present.
  */
 export function formatScholarshipTitleWithFlag(sch: Scholarship): {
   cleanTitle: string;
@@ -486,12 +486,21 @@ export interface SupabaseRawUniversityRow {
   name?: string;
   location?: string | null;
   country?: string | null;
+  country_code?: string | null;
+  country_name?: string | null;
   ranking?: string | number | null;
+  ranking_type?: string | null;
+  ranking_value?: string | number | null;
+  currency?: string | null;
+  yearly_fee_min?: number | string | null;
+  yearly_fee_max?: number | string | null;
+  yearly_fee_display?: string | null;
   tuition_fee?: string | number | null;
   scholarship_info?: string | null;
   courses?: any[] | null;
   highlights?: string | string[] | null;
   logo_url?: string | null;
+  status?: string | null;
   is_featured?: boolean | null;
   isFeatured?: boolean | null;
   created_at?: string | null;
@@ -739,7 +748,7 @@ function hydrateCoursesList(
 const CAMPUS_BANNERS = [
   'https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=80',
   'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=1200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80',
   'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?w=1200&auto=format&fit=crop&q=80'
 ];
 
@@ -815,6 +824,44 @@ export function hydrateSupabaseUniversityRow(
           'NEB +2 Merit Concession for Nepali Students'
         ];
 
+  const rawCountryCode = String(row.country_code || '').trim().toUpperCase();
+  const normalizedCountryName = String(row.country_name || row.country || '').trim();
+  const isIntlRow =
+    (rawCountryCode && rawCountryCode !== 'IN') ||
+    (normalizedCountryName && normalizedCountryName.toLowerCase() !== 'india');
+  const resolvedCountryCode = rawCountryCode === 'UK' ? 'GB' : rawCountryCode || (isIntlRow ? 'US' : 'IN');
+  const resolvedCountryName = normalizedCountryName || (isIntlRow ? resolvedCountryCode : 'India');
+  const resolvedRankingType = String(row.ranking_type || (isIntlRow ? 'QS' : 'NIRF')).trim().toUpperCase();
+  const resolvedRankingValue =
+    row.ranking_value !== null && row.ranking_value !== undefined && String(row.ranking_value).trim() !== ''
+      ? String(row.ranking_value).trim()
+      : row.ranking !== null && row.ranking !== undefined && String(row.ranking).trim() !== ''
+      ? String(row.ranking).trim()
+      : undefined;
+  const resolvedCurrency = String(row.currency || (isIntlRow ? 'USD' : 'INR')).trim().toUpperCase();
+  const yearlyFeeMin =
+    row.yearly_fee_min !== null && row.yearly_fee_min !== undefined && Number(row.yearly_fee_min) > 0
+      ? Number(row.yearly_fee_min)
+      : undefined;
+  const yearlyFeeMax =
+    row.yearly_fee_max !== null && row.yearly_fee_max !== undefined && Number(row.yearly_fee_max) > 0
+      ? Number(row.yearly_fee_max)
+      : undefined;
+  const yearlyFeeDisplay =
+    row.yearly_fee_display && String(row.yearly_fee_display).trim()
+      ? String(row.yearly_fee_display).trim()
+      : isIntlRow && yearlyFeeMin
+      ? yearlyFeeMax && yearlyFeeMax > yearlyFeeMin
+        ? `$${Math.round(yearlyFeeMin).toLocaleString('en-US')} - $${Math.round(yearlyFeeMax).toLocaleString('en-US')} / yr`
+        : `$${Math.round(yearlyFeeMin).toLocaleString('en-US')} / yr`
+      : isIntlRow
+      ? tuitionFeeText
+      : undefined;
+  const resolvedStatus =
+    row.status === 'draft' || row.status === 'archived' || row.status === 'published'
+      ? row.status
+      : 'published';
+
   return {
     id,
     name: cleanName,
@@ -822,40 +869,73 @@ export function hydrateSupabaseUniversityRow(
     slug: slug || `uni-${index}`,
     city,
     state,
-    country: row.country || 'India',
+    country: resolvedCountryName,
+    countryCode: resolvedCountryCode,
+    countryName: resolvedCountryName,
     established: 1985 + (index % 35),
     type,
-    nirfRanking: resolvedRanking,
-    tuitionFeeText,
-    naacGrade: index % 3 === 0 ? 'A++' : 'A+',
+    nirfRanking: resolvedRankingValue || resolvedRanking,
+    rankingType: resolvedRankingType,
+    rankingValue: resolvedRankingValue,
+    currency: resolvedCurrency,
+    yearlyFeeMin,
+    yearlyFeeMax,
+    yearlyFeeDisplay,
+    tuitionFeeText: isIntlRow ? (yearlyFeeDisplay || tuitionFeeText) : tuitionFeeText,
+    naacGrade: isIntlRow ? 'Unaccredited' : index % 3 === 0 ? 'A++' : 'A+',
     logo_url: row.logo_url && String(row.logo_url).trim() ? String(row.logo_url).trim() : null,
     logoUrl:
       row.logo_url && String(row.logo_url).trim()
         ? String(row.logo_url).trim()
         : CAMPUS_LOGOS[index % CAMPUS_LOGOS.length],
     bannerUrl: CAMPUS_BANNERS[index % CAMPUS_BANNERS.length],
-    campusSize: `${60 + (index % 180)} Acres`,
+    campusSize: isIntlRow ? 'Global Campus' : `${60 + (index % 180)} Acres`,
     officialWebsite: 'https://www.unikhoj.com',
     verifiedStatus: true,
-    verifiedDate: '2026-03-15',
-    overview: `${cleanName} located in ${city}, ${state} is a recognized Indian higher education institution welcoming Nepali and SAARC students across undergraduate and postgraduate programs with full Tribhuvan University (CDC) equivalence compliance.`,
-    courses,
-    hostelFeesAnnualINR: {
-      nonAc: 65000,
-      ac: 95000
-    },
-    messDetails: 'North Indian, South Indian, and Nepali-friendly vegetarian & non-vegetarian mess facilities available on campus.',
+    verifiedDate: '2027-03-15',
+    overview: isIntlRow
+      ? `${cleanName} located in ${city}, ${state}, ${resolvedCountryName} is a globally recognized institution welcoming international students across undergraduate and postgraduate programs.`
+      : `${cleanName} located in ${city}, ${state} is a recognized Indian higher education institution welcoming Nepali and SAARC students across undergraduate and postgraduate programs with full Tribhuvan University (CDC) equivalence compliance.`,
+    courses: isIntlRow && Array.isArray(row.courses) && row.courses.length > 0
+      ? row.courses.map((c: any, cIdx: number) =>
+          typeof c === 'string'
+            ? {
+                id: `${id}-course-${cIdx + 1}`,
+                name: c,
+                degree: /mba|msc|master|phd/i.test(c) ? 'Master / PG' : 'Bachelor / Master',
+                stream: 'Engineering & Tech',
+                duration: /mba|msc|master/i.test(c) ? '1–2 Years' : '3–4 Years',
+                annualTuitionINR: yearlyFeeMin ? Math.round(yearlyFeeMin * 84) : 0,
+                annualTuitionUSD: yearlyFeeMin || 0,
+                eligibility: `High School / Bachelor’s + English Proficiency (${resolvedCountryName})`,
+                minPercentageNEB: 65,
+                scholarshipUpTo: scholarshipList[0] || 'Merit-based International Award'
+              }
+            : c
+        )
+      : courses,
+    hostelFeesAnnualINR: isIntlRow ? { nonAc: 0, ac: 0 } : { nonAc: 65000, ac: 95000 },
+    messDetails: isIntlRow
+      ? `On-campus residences and international student housing available in ${city}.`
+      : 'North Indian, South Indian, and Nepali-friendly vegetarian & non-vegetarian mess facilities available on campus.',
     facilities: highlightsArray,
-    placementStats: {
-      averagePackageLPA: 6.5,
-      highestPackageLPA: 32.0,
-      highestDomesticPackageLPA: 32.0,
-      highestInternationalPackageLPA: 65.0,
-      highestDomesticPackageText: '₹32.0 LPA',
-      highestInternationalPackageText: '₹65.0 LPA',
-      topRecruiters: ['TCS', 'Infosys', 'Wipro', 'Cognizant', 'Accenture', 'Deloitte'],
-      placementRatePercent: 88
-    },
+    placementStats: isIntlRow
+      ? {
+          averagePackageLPA: 0,
+          highestPackageLPA: 0,
+          topRecruiters: ['Global Employers', 'Research Institutes'],
+          placementRatePercent: 90
+        }
+      : {
+          averagePackageLPA: 6.5,
+          highestPackageLPA: 32.0,
+          highestDomesticPackageLPA: 32.0,
+          highestInternationalPackageLPA: 65.0,
+          highestDomesticPackageText: '₹32.0 LPA',
+          highestInternationalPackageText: '₹65.0 LPA',
+          topRecruiters: ['TCS', 'Infosys', 'Wipro', 'Cognizant', 'Accenture', 'Deloitte'],
+          placementRatePercent: 88
+        },
     scholarshipsAvailable: scholarshipList,
     admissionDeadlines: {
       session: '2027-2028 Intake Open',
@@ -865,15 +945,50 @@ export function hydrateSupabaseUniversityRow(
     nepalSupport: {
       internationalDesk: true,
       nepaliStudentCount: 45 + ((index * 17) % 220),
-      nepaliAssociation: `${cleanName} Nepali Student Society`,
-      equivalenceSupport: true,
-      borderPickupAvailable: true
+      nepaliAssociation: isIntlRow ? `${cleanName} International Student Society` : `${cleanName} Nepali Student Society`,
+      equivalenceSupport: !isIntlRow,
+      borderPickupAvailable: !isIntlRow
     },
     isSampleData: false,
-    isFeatured: Boolean(row.is_featured === true || row.isFeatured === true),
-    dataSource: 'Supabase Live Directory (2026)',
-    publishStatus: 'published'
+    isFeatured: Boolean(parseBooleanFlag(row.is_featured) ?? parseBooleanFlag(row.isFeatured) ?? false),
+    dataSource: isIntlRow ? 'UniKhoj Global Destinations Catalog (2027)' : 'Supabase Live Directory (2027)',
+    publishStatus: resolvedStatus
   };
+}
+
+/**
+ * Parses boolean flags safely from Supabase/JSON payloads (supports true/false, 'true'/'false', 1/0).
+ */
+export function parseBooleanFlag(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (value === 1) return true;
+    if (value === 0) return false;
+    return undefined;
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves a university's effective Featured state from an optional explicit override
+ * and the underlying record's `is_featured` / `isFeatured` flags without wiping
+ * unrelated featured universities when overrides exist for other records.
+ */
+export function resolveUniversityFeaturedFlag(
+  university: Partial<University> & { is_featured?: unknown },
+  override?: { isFeatured?: unknown } | null
+): boolean {
+  const overrideFlag = override ? parseBooleanFlag(override.isFeatured) : undefined;
+  if (overrideFlag !== undefined) return overrideFlag;
+
+  const snakeFlag = parseBooleanFlag(university?.is_featured);
+  const camelFlag = parseBooleanFlag(university?.isFeatured);
+  return Boolean(snakeFlag === true || camelFlag === true);
 }
 
 /**
@@ -895,13 +1010,13 @@ export function mergeFeaturedWithSupabaseUniversities(
 
   supabaseRows.forEach((row) => {
     if (!row || !row.name) return;
-    if (typeof row.is_featured === 'boolean' || typeof row.isFeatured === 'boolean') {
-      const flag = Boolean(row.is_featured === true || row.isFeatured === true);
-      if (row.id) supabaseFeaturedById.set(String(row.id), flag);
+    const parsedFlag = parseBooleanFlag(row.is_featured) ?? parseBooleanFlag(row.isFeatured);
+    if (parsedFlag !== undefined) {
+      if (row.id) supabaseFeaturedById.set(String(row.id), parsedFlag);
       const norm = normalizeUniversityNameKey(String(row.name));
-      if (norm) supabaseFeaturedByNormName.set(norm, flag);
+      if (norm) supabaseFeaturedByNormName.set(norm, parsedFlag);
       const canon = getCanonicalUniversityInstitutionKey(String(row.name), (row as any).shortName);
-      if (canon) supabaseFeaturedByCanon.set(canon, flag);
+      if (canon) supabaseFeaturedByCanon.set(canon, parsedFlag);
     }
   });
 
@@ -915,10 +1030,11 @@ export function mergeFeaturedWithSupabaseUniversities(
       supabaseFeaturedByNormName.get(norm) ??
       (canon ? supabaseFeaturedByCanon.get(canon) : undefined);
 
+    const existingFlag = resolveUniversityFeaturedFlag(u as any);
     const resolvedFeatured =
       dbFlag !== undefined
-        ? dbFlag || Boolean(u.isFeatured && (u.updatedBy || u.featuredAt))
-        : Boolean(u.isFeatured);
+        ? dbFlag || Boolean(existingFlag && (u.updatedBy || u.featuredAt))
+        : existingFlag;
 
     return {
       ...u,
@@ -954,7 +1070,7 @@ export function mergeFeaturedWithSupabaseUniversities(
 
     // Also check if row already appears to be a full University object from custom CMS
     if ((row as any).courses && Array.isArray((row as any).courses) && (row as any).courses[0]?.annualTuitionINR && (row as any).city && (row as any).state) {
-      const isRowFeatured = Boolean(row.is_featured === true || row.isFeatured === true);
+      const isRowFeatured = resolveUniversityFeaturedFlag(row as any);
       const fullUni: University = {
         ...(row as unknown as University),
         isFeatured: isRowFeatured,
@@ -980,15 +1096,18 @@ export function mergeFeaturedWithSupabaseUniversities(
     hydratedAppended.push(hydrated);
   });
 
-  return deduplicateUniversitiesByCanonicalKey([...keptFeatured, ...hydratedAppended]).map((u) => ({
-    ...u,
-    isFeatured: Boolean(u.isFeatured === true),
-    admissionDeadlines: {
-      session: '2027-2028 Intake Open',
-      deadlineDate: '',
-      isOngoing: true
-    }
-  }));
+  return deduplicateUniversitiesByCanonicalKey([...keptFeatured, ...hydratedAppended]).map((u) => {
+    const normalizedFeatured = resolveUniversityFeaturedFlag(u as any);
+    return {
+      ...u,
+      isFeatured: normalizedFeatured,
+      admissionDeadlines: {
+        session: '2027-2028 Intake Open',
+        deadlineDate: '',
+        isOngoing: true
+      }
+    };
+  });
 }
 
 

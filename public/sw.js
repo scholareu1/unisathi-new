@@ -1,6 +1,6 @@
 /* UniKhoj Service Worker for Web Push & Real-Time Admission Notifications */
 
-const SW_VERSION = 'unikhoj-sw-v2';
+const SW_VERSION = 'unikhoj-sw-v3';
 const STATIC_CACHE = `unikhoj-static-${SW_VERSION}`;
 const PRECACHE_ASSETS = [
   '/manifest.json',
@@ -50,8 +50,15 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin HTTP(S) requests.
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls or authentication endpoints.
-  if (url.pathname.startsWith('/api/')) return;
+  // Never intercept Vite dev module requests or API/auth calls.
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return;
+  }
 
   // Network-first for HTML navigations so users always receive fresh app shells.
   if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
@@ -61,9 +68,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for static assets & icons.
+  // Network-first for hashed JS/CSS assets so fresh deploys never serve stale chunks causing white screens.
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || Response.error()))
+    );
+    return;
+  }
+
+  // Cache-first for immutable icons & manifest.
   const isStaticAsset =
-    url.pathname.startsWith('/assets/') ||
     /\.(?:png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(url.pathname) ||
     url.pathname === '/manifest.json';
 

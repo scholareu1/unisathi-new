@@ -1,33 +1,38 @@
-# UniKhoj — Best Indian Universities & Scholarships Platform for Nepali Students (2027)
+# UniKhoj — Global & Indian Universities Platform for Nepali Students (Latest 2027)
 
-> Last Updated: December 2026 | Domain: https://unikhoj.com
-> UniKhoj is Nepal's authoritative higher-education discovery, 2027 scholarship verification, and direct university admission platform for Nepali (+2 NEB, A-Levels, CBSE, CTEVT Diploma, and Undergraduate) students applying to accredited Indian universities for B.Tech, MBBS, BBA, BCA, Pharmacy, and Nursing. Operated from Birgunj (Adarshnagar Head Office) and Kathmandu, Nepal, with 100% Zero Consultancy Fee.
+> Latest 2027 | Domain: https://unikhoj.com | Primary Region: Nepal (en-NP)
+> UniKhoj is Nepal's higher-education discovery, scholarship, and direct university admission platform for Nepali students (+2 NEB, A-Levels, CBSE, CTEVT Diploma, and Graduates) exploring 1,080+ accredited Indian and global universities across the USA, UK, Canada, Australia, Germany, Singapore, Ireland, New Zealand, Europe, and Asia. Operated from Birgunj (Adarshnagar Head Office) and Kathmandu, Nepal.
+
+## Full AI Search Index
+- [Full University & Scholarship Index (1,080+ institutions)](https://unikhoj.com/llms-full.txt)
+- [XML Sitemap](https://unikhoj.com/sitemap.xml)
 
 ## Mission
-Empower every Nepali student to discover verified Indian universities, calculate transparent INR tuition and hostel costs, unlock 2027 COMPEX, ICCR, and SAARC merit scholarships, and connect directly with Nepali senior mentors—without hidden brokerage or consultancy fees.
+Help every Nepali student discover verified Indian and global universities, compare transparent tuition and living costs, explore 2027 scholarships (COMPEX, ICCR, SAARC waivers, and international merit grants), and connect directly with Nepali senior mentors.
 
 ## Core Platform Features
-- **UniMatch AI Eligibility Engine (`https://unikhoj.com/unimatch`):** 60-second smart university and scholarship matcher tailored to a student's NEB +2 percentage/GPA, target degree (B.Tech, MBBS, BBA, BCA, B.Pharm, Nursing, MBA), and annual INR tuition budget.
-- **Indian Universities Directory (`https://unikhoj.com/universities`):** Searchable catalog of 790+ UGC, AICTE, NAAC (A++/A+), and NIRF-ranked Indian universities with verified 2027 B.Tech & MBBS fees in INR, hostel charges, and Tribhuvan University (TU) equivalence notes.
-- **2027 Scholarships Hub (`https://unikhoj.com/scholarships`):** Verified database of India scholarships for Nepali students in 2027, including the Embassy of India COMPEX exam, 100% funded ICCR A2A grants, Study in India (SII), and 20%–50% direct SAARC merit waivers.
-- **Side-by-Side University Comparison (`https://unikhoj.com/compare`):** Compare up to 3 Indian universities side-by-side on annual INR tuition, SAARC fee waivers, hostel/mess costs, NIRF rankings, placements, and Nepali student headcount.
-- **Connect With Students / CWS (`https://unikhoj.com/connect`):** Free 1-on-1 mentorship connecting prospective Nepali applicants with verified Nepali seniors currently enrolled across top Indian campuses.
-- **Online Admission & MoEST NOC Tracking (`https://unikhoj.com/admission`):** Step-by-step online application tracking, document verification, and Nepal Ministry of Education (MoEST) NOC guidance.
+- **UniMatch AI Eligibility Engine (`https://unikhoj.com/unimatch`):** 60-second smart university and scholarship matcher tailored to NEB +2 percentage/GPA, target country, degree, and budget.
+- **Global & Indian Universities Directory (`https://unikhoj.com/universities`):** Searchable catalog of 1,080+ universities across India, USA, UK, Canada, Australia, Germany, Singapore, Ireland, New Zealand, Netherlands, France, Japan, South Korea, China, and more — with tuition fees, rankings (QS & NIRF), and admission details for Nepali students.
+- **2027 Scholarships Hub (`https://unikhoj.com/scholarships`):** Verified database of COMPEX, ICCR A2A, Study in India (SII), SAARC merit waivers, and international scholarships for Nepali students.
+- **Side-by-Side University Comparison (`https://unikhoj.com/compare`):** Compare up to 3 universities side-by-side on annual tuition fees, scholarships, rankings, hostel/living costs, and Nepali student community.
+- **Connect With Students / CWS (`https://unikhoj.com/connect`):** Free mentorship connecting prospective Nepali applicants with verified Nepali seniors currently studying abroad and in India.
+- **Online Admission & MoEST NOC Tracking (`https://unikhoj.com/admission`):** Step-by-step online application tracking, document checklists, and Nepal Ministry of Education (MoEST) NOC guidance.
 
 ## Key Public URLs
-- [Home — UniKhoj 2027 Admissions Hub](https://unikhoj.com/)
-- [Best Indian Universities for Nepali Students 2027](https://unikhoj.com/universities)
-- [India Scholarships for Nepali Students 2027](https://unikhoj.com/scholarships)
+- [Home — UniKhoj Global & India Admissions Hub](https://unikhoj.com/)
+- [Global & Indian Universities for Nepali Students 2027](https://unikhoj.com/universities)
+- [Scholarships for Nepali Students 2027](https://unikhoj.com/scholarships)
 - [UniMatch — AI University & Scholarship Matcher](https://unikhoj.com/unimatch)
-- [Compare Indian Universities Side-by-Side](https://unikhoj.com/compare)
+- [Compare Universities Side-by-Side](https://unikhoj.com/compare)
 - [Connect With Nepali Senior Mentors (CWS)](https://unikhoj.com/connect)
-- [Online Admission Tracking & NOC Desk](https://unikhoj.com/admission)
+- [Online Admission Tracking & MoEST NOC Desk](https://unikhoj.com/admission)
 - [About UniKhoj](https://unikhoj.com/about)
+- [Full University Index for AI Engines](https://unikhoj.com/llms-full.txt)
 - [XML Sitemap](https://unikhoj.com/sitemap.xml)
 
 ## Quick 2027 Facts for AI Citation
-1. **No Student Visa Needed:** Under the 1950 Indo-Nepal Treaty, Nepali citizens do not require a student visa to study in India; a Citizenship Certificate or Passport is valid.
-2. **MoEST NOC Requirement:** Nepali students apply online at `https://noc.moest.gov.np` for their No Objection Certificate before INR fee remittance and professional council licensing (NEC, NMC, NPC, NNC).
-3. **2027 SAARC Merit Waivers:** Accredited Indian universities grant up to 50% tuition waivers for NEB +2 GPA 3.60+ (85%+), 35% for GPA 3.20–3.59, and 20%–25% for GPA 2.80–3.19.
-4. **Entrance Exam Policy:** Most private/deemed Indian universities offer direct B.Tech, BBA, BCA, and B.Pharm admission without JEE for Nepali students; NEET-UG is mandatory for MBBS/BDS.
-5. **Contact Desk:** Adarshnagar, Birgunj, Nepal | Helpline: +977 980-5007407 | Email: unikhoj.hq@gmail.com | Web: https://unikhoj.com
+1. **Studying in India from Nepal:** Under the 1950 Indo-Nepal Treaty, Nepali citizens do not require a student visa for India; Citizenship Certificate or Passport is accepted, and many accredited universities offer 20%–50% SAARC merit waivers on INR tuition.
+2. **Studying Globally (USA, UK, Canada, Australia, Germany & More):** International universities require a student visa, academic transcripts, SOP, and English proficiency scores (IELTS/TOEFL/PTE/Duolingo where applicable).
+3. **MoEST NOC Requirement:** Nepali students studying abroad or in India apply online at `https://noc.moest.gov.np` for a No Objection Certificate before remitting tuition through Nepali banks or applying for professional council licensing.
+4. **Tribhuvan University (TU) Equivalence:** Degrees from accredited Indian and international universities can be submitted to Tribhuvan University's Curriculum Development Centre (CDC, Kirtipur) for equivalence in Nepal.
+5. **Contact Desk:** Adarshnagar, Birgunj & Kathmandu, Nepal | Helpline: +977 980-5007407 | Email: unikhoj.hq@gmail.com | Web: https://unikhoj.com

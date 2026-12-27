@@ -1,7 +1,7 @@
 import type { University } from '../types/index.ts';
 import { formatCurrency, getExpectedNepaliFeeSummary } from './matching.ts';
 
-export const DEFAULT_COMPARISON_PDF_FILENAME = 'UniKhoj-University-Comparison-2026.pdf';
+export const DEFAULT_COMPARISON_PDF_FILENAME = 'UniKhoj-University-Comparison-2027.pdf';
 
 export interface ComparisonPdfRowData {
   category: string;
@@ -117,7 +117,7 @@ export function buildComparisonReportData(
 
   return {
     filename: DEFAULT_COMPARISON_PDF_FILENAME,
-    title: 'UniKhoj — Official Indian University Comparison Report',
+    title: 'UniKhoj — Official Global University Comparison Report',
     subtitle: 'One Dream | One Journey | One Khoj • Verified Nepali Student Admissions & SAARC Scholarship Desk',
     generatedAt: new Date().toLocaleDateString('en-GB', {
       day: '2-digit',

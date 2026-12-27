@@ -1,13 +1,19 @@
 import React from 'react';
 import { AdminShell } from './admin/AdminShell.tsx';
+import { AdminAuthGuard } from './admin/AdminAuthGuard.tsx';
 
 /**
  * UniKhoj Enterprise Admin Dashboard
- * Premium, production-ready education technology workspace
- * Tagline: One Dream | One Journey | One Khoj
+ * Protected strictly by AdminAuthGuard at /admin & /admin/*
  */
 export const AdminDashboard: React.FC = () => {
-  return <AdminShell />;
+  return (
+    <AdminAuthGuard>
+      {({ adminUser, onLogout }) => (
+        <AdminShell adminUser={adminUser} onSecureLogout={onLogout} />
+      )}
+    </AdminAuthGuard>
+  );
 };
 
 export default AdminDashboard;

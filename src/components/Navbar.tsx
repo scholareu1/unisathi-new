@@ -1,4 +1,5 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Compass, 
   Layers, 
@@ -55,6 +56,8 @@ const HamburgerMorphIcon: React.FC<{ isOpen: boolean }> = ({ isOpen }) => (
   </span>
 );
 
+type ActiveNavMenu = 'drawer' | 'notifications' | 'search' | null;
+
 export const Navbar: React.FC<{ 
   onOpenContact: () => void;
   onOpenAbout: () => void;
@@ -80,28 +83,111 @@ export const Navbar: React.FC<{
   } = useUniKhoj();
   const hasActiveStories = Array.isArray(stories) && stories.length > 0;
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
+  // Single centralized state for all top navigation menus/dropdowns (only one open at a time)
+  const [activeNavMenu, setActiveNavMenu] = useState<ActiveNavMenu>(null);
+  const mobileMenuOpen = activeNavMenu === 'drawer';
+  const isNotificationsOpen = activeNavMenu === 'notifications';
+  const isSearchOverlayOpen = activeNavMenu === 'search';
+
+  const skipScrollRestoreRef = useRef(false);
+
+  const toggleNavMenu = (menu: Exclude<ActiveNavMenu, null>) => {
+    setActiveNavMenu((prev) => (prev === menu ? null : menu));
+  };
+  const closeAllNavMenus = () => setActiveNavMenu(null);
+
   const [touchStartPos, setTouchStartPos] = useState<{ x: number; y: number } | null>(null);
   const [touchDelta, setTouchDelta] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Dismiss hamburger menu smoothly when pressing Escape
+  // Dismiss any open top-nav menu smoothly when pressing Escape
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!activeNavMenu || activeNavMenu === 'search') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
+        setActiveNavMenu(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+  }, [activeNavMenu]);
 
-  // Close navbar drawer and search overlay on any universal tab reset-to-root event
+  // Dismiss drawer or notification popover when clicking outside interactive nav menu surfaces
+  useEffect(() => {
+    if (!activeNavMenu || activeNavMenu === 'search') return;
+    const handlePointerDownOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target;
+      if (
+        target instanceof Element &&
+        (target.closest('[data-nav-menu-interactive="true"]') ||
+          target.closest('[data-nav-backdrop="true"]'))
+      ) {
+        return;
+      }
+      setActiveNavMenu(null);
+    };
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    document.addEventListener('touchstart', handlePointerDownOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside);
+      document.removeEventListener('touchstart', handlePointerDownOutside);
+    };
+  }, [activeNavMenu]);
+
+  const isAnyNavMenuOpen = activeNavMenu !== null;
+
+  // Zero-jump background scroll lock whenever any top navigation menu/overlay is open
+  useEffect(() => {
+    if (!isAnyNavMenuOpen || typeof window === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const lockedScrollY = window.scrollY || window.pageYOffset || 0;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    const prevHtmlScrollBehavior = html.style.scrollBehavior;
+
+    skipScrollRestoreRef.current = false;
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.position = 'fixed';
+    body.style.top = `-${lockedScrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+
+      if (!skipScrollRestoreRef.current) {
+        html.style.scrollBehavior = 'auto';
+        window.scrollTo(0, lockedScrollY);
+        html.style.scrollBehavior = prevHtmlScrollBehavior;
+      }
+      skipScrollRestoreRef.current = false;
+    };
+  }, [isAnyNavMenuOpen]);
+
+  // Close all top-nav menus on any universal tab reset-to-root event
   useEffect(() => {
     const handleTabReset = () => {
-      setMobileMenuOpen(false);
-      setIsSearchOverlayOpen(false);
+      setActiveNavMenu(null);
     };
     window.addEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
     return () => window.removeEventListener(GLOBAL_TAB_RESET_EVENT, handleTabReset);
@@ -128,7 +214,7 @@ export const Navbar: React.FC<{
     if (!touchStartPos) return;
     // Swipe up or swipe sideways closes the hamburger menu drawer smoothly
     if (touchDelta.y < -35 || Math.abs(touchDelta.x) > 65) {
-      setMobileMenuOpen(false);
+      closeAllNavMenus();
     }
     setTouchStartPos(null);
     setTouchDelta({ x: 0, y: 0 });
@@ -158,13 +244,16 @@ export const Navbar: React.FC<{
   ];
 
   const handleNavClick = (tabId: NavigationTab) => {
-    setMobileMenuOpen(false);
-    setIsSearchOverlayOpen(false);
+    if (isAnyNavMenuOpen) {
+      skipScrollRestoreRef.current = true;
+    }
+    closeAllNavMenus();
     handleNavTabClick(tabId);
   };
 
   const openStoryModal = () => {
     if (!hasActiveStories) return;
+    closeAllNavMenus();
     if (setCurrentStoryIndex) setCurrentStoryIndex(0);
     if (setIsStoryModalOpen) setIsStoryModalOpen(true);
     if (onOpenStory) {
@@ -184,7 +273,7 @@ export const Navbar: React.FC<{
   return (
     <>
     <header
-      className="sticky top-0 z-40 w-full max-w-[100vw]"
+      className="fixed top-0 left-0 right-0 z-50 w-full max-w-[100vw] pointer-events-auto"
     >
       {/* Top Bar Frosted Surface (Isolated from drawer so drawer backdrop-filter samples live page content) */}
       <div
@@ -274,7 +363,8 @@ export const Navbar: React.FC<{
             {/* Expandable Search Icon */}
             <button
               type="button"
-              onClick={() => setIsSearchOverlayOpen(true)}
+              data-nav-menu-interactive="true"
+              onClick={() => toggleNavMenu('search')}
               className="w-9 h-9 rounded-full bg-slate-100/90 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs border border-slate-200/80 active:scale-95 shrink-0"
               title="Search universities, courses & scholarships"
               aria-label="Open Search"
@@ -283,7 +373,11 @@ export const Navbar: React.FC<{
             </button>
 
             {/* Live Notifications */}
-            <NotificationCenter />
+            <NotificationCenter
+              isOpen={isNotificationsOpen}
+              onToggle={() => toggleNavMenu('notifications')}
+              onClose={closeAllNavMenus}
+            />
 
             {/* Student Sign In / Profile Button */}
             <button
@@ -293,6 +387,7 @@ export const Navbar: React.FC<{
                 if (currentUser) {
                   handleNavClick('dashboard');
                 } else {
+                  closeAllNavMenus();
                   onOpenAuth();
                 }
               }}
@@ -306,7 +401,8 @@ export const Navbar: React.FC<{
             <button
               type="button"
               data-testid="navbar-hamburger-btn-desktop"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              data-nav-menu-interactive="true"
+              onClick={() => toggleNavMenu('drawer')}
               className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer border ${
                 mobileMenuOpen
                   ? 'bg-emerald-500/12 text-[#0D9488] border-emerald-500/40 shadow-2xs'
@@ -324,7 +420,8 @@ export const Navbar: React.FC<{
           <div className="flex sm:hidden items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setIsSearchOverlayOpen(true)}
+              data-nav-menu-interactive="true"
+              onClick={() => toggleNavMenu('search')}
               className="w-8 h-8 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-700 flex items-center justify-center active:scale-95 border border-slate-200/80 cursor-pointer shrink-0 transition-transform"
               title="Search"
               aria-label="Open Search"
@@ -332,12 +429,17 @@ export const Navbar: React.FC<{
               <Search className="w-4 h-4" />
             </button>
 
-            <NotificationCenter />
+            <NotificationCenter
+              isOpen={isNotificationsOpen}
+              onToggle={() => toggleNavMenu('notifications')}
+              onClose={closeAllNavMenus}
+            />
 
             <button
               type="button"
               data-testid="navbar-hamburger-btn"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              data-nav-menu-interactive="true"
+              onClick={() => toggleNavMenu('drawer')}
               className={`relative w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 active:scale-95 cursor-pointer border ${
                 mobileMenuOpen
                   ? 'bg-emerald-500/12 text-[#0D9488] border-emerald-500/40 shadow-2xs'
@@ -353,34 +455,48 @@ export const Navbar: React.FC<{
         </div>
       </div>
 
-      {/* Blurred Backdrop Dimmer Overlay (rgba(15, 23, 42, 0.18) + backdrop-filter: blur(4px)) */}
-      <div
-        data-testid="navbar-mobile-backdrop"
-        onClick={() => setMobileMenuOpen(false)}
-        onTouchEnd={() => setMobileMenuOpen(false)}
-        aria-hidden="true"
-        className={`fixed inset-0 top-14 sm:top-16 z-30 glass-menu-backdrop ${
-          mobileMenuOpen
-            ? 'glass-menu-backdrop-open pointer-events-auto'
-            : 'glass-menu-backdrop-closed pointer-events-none'
-        }`}
-      />
+    </header>
 
-      {/* Frosted-Glass Navigation Menu Panel with Staggered Follow-Through Physics Cascade */}
-      <div
-        id="unikhoj-frosted-nav-menu"
-        data-testid="navbar-mobile-drawer"
-        data-menu-state={mobileMenuOpen ? 'open' : 'closed'}
-        aria-hidden={!mobileMenuOpen}
-        onTouchStart={handleDrawerTouchStart}
-        onTouchMove={handleDrawerTouchMove}
-        onTouchEnd={handleDrawerTouchEnd}
-        className={`absolute left-3 right-3 sm:left-auto sm:right-5 sm:w-[390px] top-[calc(100%+8px)] z-40 rounded-2xl px-3.5 pt-3.5 pb-4 space-y-1.5 glass-menu-panel ${
-          mobileMenuOpen
-            ? 'glass-menu-panel-open pointer-events-auto'
-            : 'glass-menu-panel-closed pointer-events-none'
-        }`}
-      >
+    {/* Exact-height layout spacer matching fixed header so page content never jumps or hides behind it */}
+    <div className="h-14 sm:h-16 w-full shrink-0" aria-hidden="true" />
+
+    {/* Portal menu backdrop & drawer to document.body to escape header stacking contexts & blur/transform traps */}
+    {typeof document !== 'undefined' &&
+      createPortal(
+        <>
+          {/* Blurred Backdrop Dimmer Overlay (viewport-locked below fixed header) */}
+          <div
+            data-testid="navbar-mobile-backdrop"
+            data-nav-backdrop="true"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllNavMenus();
+            }}
+            aria-hidden="true"
+            className={`fixed inset-x-0 top-14 sm:top-16 bottom-0 h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)] z-[999] glass-menu-backdrop touch-none overscroll-none ${
+              mobileMenuOpen
+                ? 'glass-menu-backdrop-open pointer-events-auto'
+                : 'glass-menu-backdrop-closed pointer-events-none'
+            }`}
+          />
+
+          {/* Frosted-Glass Navigation Menu Panel with Staggered Follow-Through Physics Cascade */}
+          <div
+            id="unikhoj-frosted-nav-menu"
+            data-testid="navbar-mobile-drawer"
+            data-nav-menu-interactive="true"
+            data-menu-state={mobileMenuOpen ? 'open' : 'closed'}
+            aria-hidden={!mobileMenuOpen}
+            onTouchStart={handleDrawerTouchStart}
+            onTouchMove={handleDrawerTouchMove}
+            onTouchEnd={handleDrawerTouchEnd}
+            className={`fixed left-3 right-3 sm:left-auto sm:right-5 sm:w-[390px] top-[calc(3.5rem+8px)] sm:top-[calc(4rem+8px)] z-[1000] rounded-2xl px-3 pt-2.5 pb-3 space-y-1 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain glass-menu-panel ${
+              mobileMenuOpen
+                ? 'glass-menu-panel-open pointer-events-auto'
+                : 'glass-menu-panel-closed pointer-events-none'
+            }`}
+          >
         {navItems.map((item, index) => {
           const isActive = activeTab === item.id;
           return (
@@ -395,7 +511,7 @@ export const Navbar: React.FC<{
                 type="button"
                 tabIndex={mobileMenuOpen ? 0 : -1}
                 onClick={() => handleNavClick(item.id)}
-                className={`glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm cursor-pointer ${
+                className={`glass-menu-item-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm cursor-pointer ${
                   isActive
                     ? 'glass-menu-item-active text-[#0B2545] font-bold'
                     : 'text-slate-700 font-medium hover:text-[#0B2545]'
@@ -437,7 +553,7 @@ export const Navbar: React.FC<{
           );
         })}
 
-        <div className="pt-2.5 mt-1.5 border-t border-white/60 space-y-2">
+        <div className="pt-2 mt-1 border-t border-white/60 space-y-1.5">
           {/* Index 6 (240ms): UniKhoj AI Guidance Assistant */}
           <div
             data-testid="menu-cascade-item-ai-assistant"
@@ -449,10 +565,10 @@ export const Navbar: React.FC<{
               type="button"
               tabIndex={mobileMenuOpen ? 0 : -1}
               onClick={() => {
-                setMobileMenuOpen(false);
+                closeAllNavMenus();
                 onOpenCareerChat();
               }}
-              className="glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0B2545] hover:bg-[#0B2545]/95 text-white font-bold text-xs shadow-xs cursor-pointer"
+              className="glass-menu-item-btn w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#0B2545] hover:bg-[#0B2545]/95 text-white font-bold text-xs shadow-xs cursor-pointer"
             >
               <span>UniKhoj AI Guidance Assistant &gt;</span>
               <span className="glass-menu-item-icon">
@@ -472,7 +588,7 @@ export const Navbar: React.FC<{
               type="button"
               tabIndex={mobileMenuOpen ? 0 : -1}
               onClick={() => handleNavClick('about')}
-              className={`glass-menu-item-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs cursor-pointer ${
+              className={`glass-menu-item-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs cursor-pointer ${
                 activeTab === 'about'
                   ? 'glass-menu-item-active text-[#0B2545] font-bold'
                   : 'text-slate-700 font-semibold bg-white/50 border border-white/80'
@@ -503,7 +619,7 @@ export const Navbar: React.FC<{
               type="button"
               tabIndex={mobileMenuOpen ? 0 : -1}
               onClick={() => handleNavClick('dashboard')}
-              className={`glass-menu-item-btn w-full flex items-center justify-between p-2.5 rounded-xl cursor-pointer ${
+              className={`glass-menu-item-btn w-full flex items-center justify-between p-2 rounded-xl cursor-pointer ${
                 activeTab === 'dashboard'
                   ? 'glass-menu-item-active text-[#0B2545]'
                   : 'text-slate-800 bg-white/55 border border-white/80'
@@ -527,14 +643,16 @@ export const Navbar: React.FC<{
           </div>
         </div>
       </div>
-    </header>
+        </>,
+        document.body
+      )}
 
       {/* Facebook-style Slide-down Search Overlay (Mounted only when open) */}
       {isSearchOverlayOpen && (
         <Suspense fallback={null}>
           <SearchOverlayModal
             isOpen={isSearchOverlayOpen}
-            onClose={() => setIsSearchOverlayOpen(false)}
+            onClose={closeAllNavMenus}
           />
         </Suspense>
       )}

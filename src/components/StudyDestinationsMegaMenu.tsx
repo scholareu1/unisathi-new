@@ -1,17 +1,20 @@
 import React from 'react';
-import { CheckCircle2, Globe2, Sparkles, ArrowRight, Clock } from 'lucide-react';
-import { CountryFlag } from './CountryFlag.tsx';
+import { CheckCircle2, Globe2, Sparkles, ArrowRight } from 'lucide-react';
+import { CountryFlag, type CountryIsoCode } from './CountryFlag.tsx';
 import {
   GLOBAL_STUDY_DESTINATIONS,
   type GlobalStudyDestination,
 } from '../utils/universityDirectoryFilters.ts';
+import type { SupportedCountryCode } from '../utils/countryCatalog.ts';
 
 export { GLOBAL_STUDY_DESTINATIONS, type GlobalStudyDestination };
 
 interface StudyDestinationsMegaMenuProps {
   isOpen: boolean;
   onSelectIndia: () => void;
+  onSelectCountry?: (code: CountryIsoCode) => void;
   onSelectUpcoming?: () => void;
+  countryCounts?: Partial<Record<SupportedCountryCode, number>>;
   onClose: () => void;
   align?: 'left' | 'center';
   testIdPrefix?: string;
@@ -20,7 +23,9 @@ interface StudyDestinationsMegaMenuProps {
 export const StudyDestinationsMegaMenu: React.FC<StudyDestinationsMegaMenuProps> = ({
   isOpen,
   onSelectIndia,
+  onSelectCountry,
   onSelectUpcoming,
+  countryCounts,
   onClose,
   align = 'left',
   testIdPrefix = 'mega-menu'
@@ -100,7 +105,7 @@ export const StudyDestinationsMegaMenu: React.FC<StudyDestinationsMegaMenuProps>
           </button>
         </div>
 
-        {/* Section 2: Global Study Destinations (16 Countries Ultra-Compact Grid) */}
+        {/* Section 2: Global Study Destinations (Dynamic Ultra-Compact Grid) */}
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-1.5 mb-1.5 px-0.5">
             <div className="flex items-center gap-1">
@@ -117,15 +122,15 @@ export const StudyDestinationsMegaMenu: React.FC<StudyDestinationsMegaMenuProps>
                   onSelectUpcoming();
                   onClose();
                 }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gradient-to-r from-orange-50 to-amber-50 text-orange-700 border border-orange-400 shadow-[0_0_10px_rgba(249,115,22,0.22)] hover:bg-orange-100 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 cursor-pointer transition-colors"
               >
-                <Clock className="w-2.5 h-2.5 text-orange-600 shrink-0" />
-                <span>16 Countries Launching Soon</span>
+                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                <span>{GLOBAL_STUDY_DESTINATIONS.length} Countries Active</span>
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gradient-to-r from-orange-50 to-amber-50 text-orange-700 border border-orange-400 shadow-[0_0_10px_rgba(249,115,22,0.22)]">
-                <Clock className="w-2.5 h-2.5 text-orange-600 shrink-0" />
-                <span>16 Countries Launching Soon</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-300">
+                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                <span>{GLOBAL_STUDY_DESTINATIONS.length} Countries Active</span>
               </span>
             )}
           </div>
@@ -134,43 +139,48 @@ export const StudyDestinationsMegaMenu: React.FC<StudyDestinationsMegaMenuProps>
             data-testid={`${testIdPrefix}-global-grid`}
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5"
           >
-            {GLOBAL_STUDY_DESTINATIONS.map((country) => (
-              <button
-                type="button"
-                key={country.id}
-                data-testid={`${testIdPrefix}-country-${country.id}`}
-                onClick={() => {
-                  if (onSelectUpcoming) {
-                    onSelectUpcoming();
+            {GLOBAL_STUDY_DESTINATIONS.map((country) => {
+              const count = countryCounts?.[country.code as SupportedCountryCode];
+              return (
+                <button
+                  type="button"
+                  key={country.id}
+                  data-testid={`${testIdPrefix}-country-${country.id}`}
+                  onClick={() => {
+                    if (onSelectCountry) {
+                      onSelectCountry(country.code);
+                    } else if (onSelectUpcoming) {
+                      onSelectUpcoming();
+                    }
                     onClose();
-                  }
-                }}
-                className="p-1.5 text-left rounded-lg border border-slate-200/80 bg-slate-50/70 hover:bg-slate-50 hover:border-slate-300 transition-all duration-150 flex flex-col justify-between gap-1 select-none cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-1 min-w-0 w-full">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className="w-5 h-5 rounded bg-white border border-slate-200/80 flex items-center justify-center shrink-0"
-                      aria-hidden="true"
-                    >
-                      <CountryFlag country={country.code} size="xs" />
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-800 truncate leading-tight">
-                      {country.name}
+                  }}
+                  className="p-1.5 text-left rounded-lg border border-slate-200/80 bg-white hover:bg-blue-50/40 hover:border-blue-300 transition-all duration-150 flex flex-col justify-between gap-1 select-none cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-1 min-w-0 w-full">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-5 h-5 rounded bg-white border border-slate-200/80 flex items-center justify-center shrink-0"
+                        aria-hidden="true"
+                      >
+                        <CountryFlag country={country.code} size="xs" />
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-800 truncate leading-tight">
+                        {country.name}
+                      </span>
+                    </div>
+                    <span className="shrink-0 px-1 py-0.2 rounded text-[7px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-700">
+                      {count ? `${count}+` : 'LIVE'}
                     </span>
                   </div>
-                  <span className="shrink-0 px-1 py-0.2 rounded text-[7px] font-extrabold uppercase tracking-wider bg-slate-200/90 text-slate-600">
-                    SOON
-                  </span>
-                </div>
 
-                <div className="flex items-center justify-between gap-1 pl-0.5 w-full">
-                  <span className="text-[9px] text-slate-500 font-medium truncate leading-none">
-                    {country.intakeText}
-                  </span>
-                </div>
-              </button>
-            ))}
+                  <div className="flex items-center justify-between gap-1 pl-0.5 w-full">
+                    <span className="text-[9px] text-slate-500 font-medium truncate leading-none">
+                      {country.intakeText}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

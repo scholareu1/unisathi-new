@@ -27,7 +27,8 @@ const PUBLIC_CORE_ROUTES: Array<{
   { path: '/connect', changeFrequency: 'weekly', priority: 0.85 },
   { path: '/admission', changeFrequency: 'weekly', priority: 0.85 },
   { path: '/about', changeFrequency: 'monthly', priority: 0.65 },
-  { path: '/llms.txt', changeFrequency: 'weekly', priority: 0.8 }
+  { path: '/llms.txt', changeFrequency: 'weekly', priority: 0.8 },
+  { path: '/llms-full.txt', changeFrequency: 'weekly', priority: 0.8 }
 ];
 
 /**

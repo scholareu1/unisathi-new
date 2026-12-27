@@ -116,6 +116,9 @@ export interface AdmissionInquiryPayload {
   academic_percentage?: string;
   target_course?: string;
   target_university: string;
+  university_id?: string;
+  country_code?: string;
+  country_name?: string;
   source_feature?: string;
   source_page?: 'explore' | 'compare' | 'unimatch' | string;
   message?: string;
@@ -178,6 +181,9 @@ export interface OnlineAdmissionApplicationPayload {
   requireAuth?: boolean;
   tracking_id?: string;
   target_university: string;
+  university_id?: string;
+  country_code?: string;
+  country_name?: string;
   target_program: string;
   full_name: string;
   email: string;
@@ -331,6 +337,20 @@ export function mapSupabaseUserToUserAccount(
   };
 }
 
+const missingSupabaseTables = new Set<string>();
+
+function isMissingTableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as Record<string, any>;
+  const code = typeof errObj.code === 'string' ? errObj.code.toUpperCase() : '';
+  const message = typeof errObj.message === 'string' ? errObj.message : '';
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    /could not find the table .* in the schema cache|relation .* does not exist/i.test(message)
+  );
+}
+
 /**
  * Logs structured Supabase Auth / DB diagnostics (status + code + message only; never passwords or tokens).
  */
@@ -386,13 +406,20 @@ export const authService = {
     // 1. Pre-check Supabase students_profile / profiles when configured
     if (isSupabaseConfigured()) {
       for (const table of ['students_profile', 'profiles'] as const) {
+        if (missingSupabaseTables.has(table)) continue;
         try {
           const { data, error } = await supabase
             .from(table)
             .select('email, is_verified')
             .ilike('email', cleanEmail)
             .limit(1);
-          if (!error && Array.isArray(data)) {
+          if (error) {
+            if (isMissingTableError(error)) {
+              missingSupabaseTables.add(table);
+            }
+            continue;
+          }
+          if (Array.isArray(data)) {
             const matched = data.find((row: any) => normalizeAuthEmail(row?.email || '') === cleanEmail);
             if (matched) {
               return { exists: true, unverified: matched.is_verified === false };
@@ -1354,13 +1381,16 @@ export const inquiryService = {
       console.warn('Local storage write error:', e);
     }
 
-    const dbRow = {
+    const dbRow: Record<string, any> = {
       full_name: resolvedName,
       phone: resolvedWhatsapp,
       email: record.email,
       percentage_gpa: resolvedAcademicPct,
       target_course: record.target_course || '',
       target_university: record.target_university,
+      ...(record.university_id ? { university_id: record.university_id } : {}),
+      ...(record.country_code ? { country_code: record.country_code } : {}),
+      ...(record.country_name ? { country_name: record.country_name } : {}),
       source_feature: record.source_feature || resolvedSourcePage,
       message: record.message || '',
       status: record.status || 'Pending'
@@ -1368,10 +1398,18 @@ export const inquiryService = {
 
     if (client) {
       try {
-        const { data, error } = await client
+        let { data, error } = await client
           .from('admission_inquiries')
           .insert([dbRow])
           .select();
+
+        // Fallback if migration columns haven't been added to admission_inquiries yet
+        if (error && (dbRow.country_code || dbRow.country_name || dbRow.university_id)) {
+          const { country_code: _cc, country_name: _cn, university_id: _uid, ...legacyRow } = dbRow;
+          const retry = await client.from('admission_inquiries').insert([legacyRow]).select();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (!error && data?.[0]) {
           Object.assign(record, data[0]);
@@ -1755,7 +1793,7 @@ export const studentConnectService = {
             id: row.id,
             question: row.question,
             askedBy: row.asked_by || row.askedBy || 'Nepali Student',
-            askedDate: row.asked_date || (row.created_at ? row.created_at.split('T')[0] : '2026-03-01'),
+            askedDate: row.asked_date || (row.created_at ? row.created_at.split('T')[0] : '2027-03-01'),
             category: row.category || 'Admission & Visas',
             answers: Array.isArray(row.answers) ? row.answers : []
           }));
@@ -1975,6 +2013,9 @@ export const onlineAdmissionService = {
     const insertRow: Record<string, any> = {
       ...(activeAuthUserId ? { user_id: activeAuthUserId } : {}),
       target_university: payload.target_university,
+      ...(payload.university_id ? { university_id: payload.university_id } : {}),
+      ...(payload.country_code ? { country_code: payload.country_code } : {}),
+      ...(payload.country_name ? { country_name: payload.country_name } : {}),
       target_program: payload.target_program,
       full_name: payload.full_name.trim(),
       email: payload.email.trim(),
@@ -1998,10 +2039,17 @@ export const onlineAdmissionService = {
 
     if (client) {
       try {
-        const { data, error } = await client
+        let { data, error } = await client
           .from('online_admission_applications')
           .insert([insertRow])
           .select();
+
+        if (error && (insertRow.country_code || insertRow.country_name || insertRow.university_id)) {
+          const { country_code: _cc, country_name: _cn, university_id: _uid, ...legacyInsert } = insertRow;
+          const retry = await client.from('online_admission_applications').insert([legacyInsert]).select();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (!error && data?.[0]) {
           finalTrackingId = data[0].tracking_id || fallbackTrackingId;
@@ -2354,15 +2402,27 @@ export const catalogService = {
           }
         }
 
-        // 2. Fallback: @supabase/supabase-js client (only required columns, never select=*)
+        // 2. Fallback: @supabase/supabase-js client (extended country-isolated columns with graceful legacy fallback)
         if (rows.length === 0) {
           const client = getSupabase();
           if (client) {
             try {
-              const { data, error } = await client
+              const extCols =
+                'id,name,location,country,country_code,country_name,ranking,ranking_type,ranking_value,currency,yearly_fee_min,yearly_fee_max,yearly_fee_display,tuition_fee,scholarship_info,courses,highlights,logo_url,status,is_featured';
+              const firstRes = await client
                 .from('universities')
-                .select('id,name,location,country,ranking,tuition_fee,scholarship_info,courses,highlights,logo_url')
-                .limit(1500);
+                .select(extCols)
+                .limit(2000);
+              let data: any[] | null = firstRes.data as any[] | null;
+              let error = firstRes.error;
+              if (error) {
+                const legacy = await client
+                  .from('universities')
+                  .select('id,name,location,country,ranking,tuition_fee,scholarship_info,courses,highlights,logo_url')
+                  .limit(2000);
+                data = legacy.data as any[] | null;
+                error = legacy.error;
+              }
               if (!error && Array.isArray(data) && data.length > 0) {
                 rows = data as SupabaseRawUniversityRow[];
               }
@@ -2581,17 +2641,29 @@ export const catalogService = {
     const client = getSupabase();
     const id = uni.id || `uni-${Date.now()}`;
     const isFeaturedFlag = Boolean(uni.isFeatured === true || (uni as any).is_featured === true);
-    const payload = {
+    const resolvedCountryCode = String(uni.countryCode || (uni.country && uni.country.toLowerCase() !== 'india' ? uni.country : 'IN')).toUpperCase();
+    const isIntl = resolvedCountryCode !== 'IN';
+    const payload: Record<string, any> = {
       id,
       name: uni.name || 'University Name',
-      location: uni.city || (uni as any).location || 'India',
-      state: uni.state || 'Punjab',
+      location: uni.city || (uni as any).location || (isIntl ? '' : 'India'),
+      state: uni.state || (isIntl ? '' : 'Punjab'),
+      country: uni.countryName || uni.country || 'India',
+      country_code: resolvedCountryCode === 'UK' ? 'GB' : resolvedCountryCode,
+      country_name: uni.countryName || uni.country || 'India',
+      ranking_type: uni.rankingType || (isIntl ? 'QS' : 'NIRF'),
+      ranking_value: uni.rankingValue ?? uni.nirfRanking ?? null,
+      currency: uni.currency || (isIntl ? 'USD' : 'INR'),
+      yearly_fee_min: uni.yearlyFeeMin ?? null,
+      yearly_fee_max: uni.yearlyFeeMax ?? null,
+      yearly_fee_display: uni.yearlyFeeDisplay ?? uni.tuitionFeeText ?? null,
+      status: uni.publishStatus || 'published',
       website: uni.officialWebsite || (uni as any).website || 'https://www.unikhoj.com',
       courses: uni.courses || [],
       fee_structure: (uni as any).fee_structure || {},
       rankings: (uni as any).rankings || {},
-      accredition: uni.naacGrade || (uni as any).accredition || 'NAAC A+',
-      tu_equivalence_recognized: uni.nepalSupport?.equivalenceSupport ?? true,
+      accredition: uni.naacGrade || (uni as any).accredition || (isIntl ? 'QS Listed' : 'NAAC A+'),
+      tu_equivalence_recognized: uni.nepalSupport?.equivalenceSupport ?? !isIntl,
       nepal_student_association: Boolean(uni.nepalSupport?.nepaliAssociation),
       is_verified: true,
       is_featured: isFeaturedFlag
@@ -2669,7 +2741,7 @@ export const catalogService = {
         providerLogoUrl:
           row.provider_logo_url ||
           row.providerLogoUrl ||
-          'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=120&q=80',
+          'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?w=120&q=80',
         fundingAmount: row.grant_amount || row.fundingAmount || '100% Tuition Waiver',
         coverageSummary:
           row.coverage_summary ||
@@ -2681,8 +2753,8 @@ export const catalogService = {
           : Array.isArray(row.eligibilityCriteria)
           ? row.eligibilityCriteria
           : ['Nepali Citizenship required', 'Minimum 60% in Class 12 / NEB +2'],
-        applicationOpeningDate: row.application_opening_date || '2026-01-15',
-        applicationClosingDate: row.deadline || row.applicationClosingDate || '2026-12-31',
+        applicationOpeningDate: row.application_opening_date || '2027-01-15',
+        applicationClosingDate: row.deadline || row.applicationClosingDate || '2027-12-31',
         status: row.is_active === false ? 'Closed' : (row.status || 'Open Now'),
         requiredDocuments: Array.isArray(row.required_documents)
           ? row.required_documents
@@ -2841,7 +2913,7 @@ export const studentService = {
   async fetchProfileByAuthId(authUserId: string): Promise<Partial<UserAccount> | null> {
     const client = getSupabase();
     const uid = String(authUserId || '').trim();
-    if (!client || !uid) return null;
+    if (!client || !uid || missingSupabaseTables.has('students_profile')) return null;
 
     try {
       const { data: sessionData } = await client.auth.getSession();
@@ -2856,7 +2928,11 @@ export const studentService = {
         .maybeSingle();
 
       if (error) {
-        logAuthError('students_profile_select', error);
+        if (isMissingTableError(error)) {
+          missingSupabaseTables.add('students_profile');
+        } else {
+          logAuthError('students_profile_select', error);
+        }
         return null;
       }
       if (!data) return null;
@@ -2971,22 +3047,31 @@ export const studentService = {
 
       // 2. Safely upsert profile row into public.students_profile keyed strictly by auth.uid()
       // (role & is_verified are intentionally omitted so privilege-escalation triggers keep them server-managed)
-      const { error: upsertError } = await client.from('students_profile').upsert(
-        {
-          id: authUid,
-          full_name: syncedWithAuthId.name || syncedWithAuthId.email.split('@')[0],
-          email: syncedWithAuthId.email,
-          phone: syncedWithAuthId.phone || '',
-          city_in_nepal: syncedWithAuthId.cityInNepal || '',
-          address: syncedWithAuthId.address || '',
-          qualification: syncedWithAuthId.qualification || '',
-          course_interest: syncedWithAuthId.courseInterest || '',
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: 'id' }
-      );
-      if (upsertError) {
-        logAuthError('students_profile_upsert', upsertError);
+      let profileTableSynced = false;
+      if (!missingSupabaseTables.has('students_profile')) {
+        const { error: upsertError } = await client.from('students_profile').upsert(
+          {
+            id: authUid,
+            full_name: syncedWithAuthId.name || syncedWithAuthId.email.split('@')[0],
+            email: syncedWithAuthId.email,
+            phone: syncedWithAuthId.phone || '',
+            city_in_nepal: syncedWithAuthId.cityInNepal || '',
+            address: syncedWithAuthId.address || '',
+            qualification: syncedWithAuthId.qualification || '',
+            course_interest: syncedWithAuthId.courseInterest || '',
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'id' }
+        );
+        if (upsertError) {
+          if (isMissingTableError(upsertError)) {
+            missingSupabaseTables.add('students_profile');
+          } else {
+            logAuthError('students_profile_upsert', upsertError);
+          }
+        } else {
+          profileTableSynced = true;
+        }
       }
 
       // 3. Update Supabase Auth user_metadata for instant session hydration
@@ -3031,7 +3116,7 @@ export const studentService = {
           if (logErr) logAuthError('feature_logs_insert', logErr);
         });
 
-      return { synced: !upsertError, localSaved: true, profile: syncedWithAuthId };
+      return { synced: profileTableSynced || !metaErr, localSaved: true, profile: syncedWithAuthId };
     } catch (err) {
       logAuthError('syncStudentProfile_exception', err);
       return { synced: false, localSaved: true, profile: normalizedStudent };

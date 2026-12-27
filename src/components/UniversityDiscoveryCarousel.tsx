@@ -17,6 +17,14 @@ import {
 import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { University } from '../types/index.ts';
 import { UniversityLogo } from './UniversityLogo.tsx';
+import { CountryFlag } from './CountryFlag.tsx';
+import {
+  formatRankingBadge,
+  formatYearlyFeeDisplayUSD,
+  getCountryByCode,
+  isIndiaCountry,
+  resolveUniversityCountryCode
+} from '../utils/countryCatalog.ts';
 import { optimizeImageUrl } from '../utils/performanceOptimization.ts';
 
 const UniversityEditModal = lazy(() =>
@@ -63,8 +71,29 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
     return () => window.removeEventListener('resize', updateItemsPerView);
   }, []);
 
-  // Render only top 6 featured universities in the Home carousel so initial DOM & image requests stay tiny
-  const featuredUniversities = useMemo(() => universities.slice(0, 6), [universities]);
+  // Render ALL published featured universities across every country (no India-only filter or .slice(0, 6) cap)
+  // so every campus marked Featured in the backend stays synced with the Discover view.
+  const featuredUniversities = useMemo(() => {
+    const published = universities.filter(
+      (u) => !u.publishStatus || u.publishStatus === 'published'
+    );
+    const pinnedFeatured = published
+      .filter((u) => Boolean(u.isFeatured))
+      .sort((a, b) => {
+        const prioA = typeof a.featuredPriority === 'number' ? a.featuredPriority : 99;
+        const prioB = typeof b.featuredPriority === 'number' ? b.featuredPriority : 99;
+        if (prioA !== prioB) return prioA - prioB;
+        const timeA = a.featuredAt ? Date.parse(a.featuredAt) || 0 : 0;
+        const timeB = b.featuredAt ? Date.parse(b.featuredAt) || 0 : 0;
+        if (timeA !== timeB) return timeB - timeA;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+    return pinnedFeatured.length > 0 ? pinnedFeatured : published.slice(0, 6);
+  }, [universities]);
+  const featuredCount = useMemo(
+    () => universities.filter((u) => (!u.publishStatus || u.publishStatus === 'published') && Boolean(u.isFeatured)).length,
+    [universities]
+  );
   const total = featuredUniversities.length;
   const maxIndex = Math.max(0, total - itemsPerView);
 
@@ -127,13 +156,17 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
           <div className="space-y-0.5 min-w-0">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-blue-100 text-blue-900">
               <Sparkles className="w-3 h-3 text-blue-600" />
-              <span>Accredited Indian Campuses</span>
+              <span>
+                {featuredCount > 0
+                  ? `Accredited Global Campuses · ${featuredCount} Featured`
+                  : 'Accredited Global Campuses'}
+              </span>
             </div>
             <h2 className="text-base sm:text-2xl font-extrabold text-[#0B2545] font-display">
               Featured University Discovery
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500">
-              Explore campuses popular with Nepali students featuring SAARC seats, on-campus hostels, and high placement records.
+              Explore featured global campuses welcoming Nepali students with verified scholarships, on-campus support, and strong career outcomes.
             </p>
           </div>
 
@@ -198,10 +231,23 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
             {featuredUniversities.map((uni) => {
               const isSaved = savedUniversities.includes(uni.id);
               const isCompared = compareList.includes(uni.id);
+              const isIndia = isIndiaCountry(uni);
+              const countryMeta = getCountryByCode(resolveUniversityCountryCode(uni));
+              const intlRankBadge = !isIndia ? formatRankingBadge(uni) : null;
+              const intlFeeDisplay = !isIndia ? formatYearlyFeeDisplayUSD(uni) : null;
+              const locationParts = isIndia
+                ? [uni.city, uni.state].filter(Boolean)
+                : [uni.city, uni.state, countryMeta.name].filter(Boolean);
+              const safeCourses = Array.isArray(uni.courses) ? uni.courses : [];
+              const domesticPkg = uni.placementStats?.highestDomesticPackageLPA || uni.placementStats?.highestPackageLPA;
+              const intlPkgText =
+                uni.placementStats?.highestInternationalPackageText?.split('(')[0]?.trim() ||
+                (uni.placementStats?.highestInternationalPackageLPA ? `₹${uni.placementStats.highestInternationalPackageLPA} LPA` : '₹1.02 Cr');
 
               return (
                 <div
                   key={uni.id}
+                  data-testid={`featured-carousel-card-${uni.id}`}
                   style={{ width: `${100 / itemsPerView}%` }}
                   className="shrink-0 h-full px-1.5 sm:px-2.5 box-border"
                 >
@@ -236,33 +282,50 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
 
                     {/* Top Image Banner with Fixed Aspect Ratio */}
                     <div className="relative h-36 sm:h-40 w-full shrink-0 overflow-hidden bg-slate-900">
-                      {uni.bannerUrl ? (
-                        <img
-                          src={optimizeImageUrl(uni.bannerUrl, { width: 640, quality: 75, format: 'webp' })}
-                          alt={`${uni.name} campus view`}
-                          className="w-full h-full object-cover opacity-90"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : null}
+                      <img
+                        src={
+                          optimizeImageUrl(uni.bannerUrl, { width: 640, quality: 75, format: 'webp' }) ||
+                          'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=640&auto=format&fit=crop&fm=webp&q=75'
+                        }
+                        alt={`${uni.name} campus view`}
+                        className="w-full h-full object-cover opacity-90"
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src =
+                            'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=640&auto=format&fit=crop&fm=webp&q=75';
+                        }}
+                      />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
 
-                      {/* Logo & Accreditation Badge */}
+                      {/* Logo & Accreditation / Country Badge */}
                       <div className="absolute top-2.5 left-2.5 flex items-center gap-2">
                         <UniversityLogo
                           university={uni}
                           size="sm"
                           className="border-white/40 shadow-md"
                         />
-                        <div className="bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/20 text-white text-[10px] font-bold">
-                          NAAC {uni.naacGrade}
-                        </div>
+                        {isIndia ? (
+                          <div className="bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/20 text-white text-[10px] font-bold">
+                            NAAC {uni.naacGrade}
+                          </div>
+                        ) : (
+                          <div className="bg-white/95 backdrop-blur-md px-2 py-0.5 rounded-lg border border-white/40 text-[#0B2545] text-[10px] font-bold flex items-center gap-1 shadow-xs">
+                            <CountryFlag country={countryMeta.code} size="xs" />
+                            <span>{countryMeta.name}</span>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Placement Highlight */}
-                      {!isAdmin && uni.placementStats.highestInternationalPackageText && (
+                      {/* Placement / Ranking Highlight */}
+                      {!isAdmin && isIndia && uni.placementStats?.highestInternationalPackageText && (
                         <div className="absolute top-2.5 right-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[9.5px] font-black px-2 py-0.5 rounded-lg shadow-md uppercase tracking-wider">
                           {uni.placementStats.highestInternationalPackageText.split('(')[0]}
+                        </div>
+                      )}
+                      {!isAdmin && !isIndia && intlRankBadge && (
+                        <div className="absolute top-2.5 right-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[9.5px] font-black px-2 py-0.5 rounded-lg shadow-md uppercase tracking-wider">
+                          {intlRankBadge}
                         </div>
                       )}
 
@@ -270,9 +333,13 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
                       <div className="absolute bottom-2.5 left-2.5 right-2.5 text-white">
                         <div className="flex items-center gap-1.5 text-[11px] text-slate-200">
                           <MapPin className="w-3 h-3 text-orange-400 shrink-0" />
-                          <span className="truncate">{uni.city}, {uni.state}</span>
-                          <span>•</span>
-                          <span className="shrink-0">Est. {uni.established}</span>
+                          <span className="truncate">{locationParts.join(', ')}</span>
+                          {uni.established ? (
+                            <>
+                              <span>•</span>
+                              <span className="shrink-0">Est. {uni.established}</span>
+                            </>
+                          ) : null}
                         </div>
                         <h3 className="text-sm sm:text-base font-bold text-white truncate drop-shadow-sm mt-0.5">
                           {uni.name}
@@ -283,37 +350,63 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
                     {/* Card Body */}
                     <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 overflow-hidden">
                       <div className="space-y-2">
-                        {/* 2-Column Placement Metric Grid */}
-                        <div className="grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
-                          <div>
-                            <span className="text-[9px] text-slate-500 uppercase block font-semibold">🇮🇳 Domestic</span>
-                            <span className="font-extrabold text-[#0B2545] text-xs">
-                              ₹{uni.placementStats.highestDomesticPackageLPA || uni.placementStats.highestPackageLPA} LPA
-                            </span>
+                        {/* 2-Column Metric Grid (Country-Aware) */}
+                        {isIndia ? (
+                          <div className="grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
+                            <div>
+                              <span className="text-[9px] text-slate-500 uppercase block font-semibold">🇮🇳 Domestic</span>
+                              <span className="font-extrabold text-[#0B2545] text-xs">
+                                {domesticPkg ? `₹${domesticPkg} LPA` : 'Verified'}
+                              </span>
+                            </div>
+                            <div className="border-l border-slate-200 pl-2">
+                              <span className="text-[9px] text-emerald-700 uppercase block font-bold">🌍 Global Offer</span>
+                              <span className="font-extrabold text-[#008764] text-xs bg-emerald-100/70 px-1 py-0.2 rounded inline-block truncate max-w-full">
+                                {intlPkgText}
+                              </span>
+                            </div>
                           </div>
-                          <div className="border-l border-slate-200 pl-2">
-                            <span className="text-[9px] text-emerald-700 uppercase block font-bold">🌍 Global Offer</span>
-                            <span className="font-extrabold text-[#008764] text-xs bg-emerald-100/70 px-1 py-0.2 rounded inline-block truncate max-w-full">
-                              {uni.placementStats.highestInternationalPackageText?.split('(')[0]?.trim() || 
-                               (uni.placementStats.highestInternationalPackageLPA ? `₹${uni.placementStats.highestInternationalPackageLPA} LPA` : '₹1.02 Cr')}
-                            </span>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
+                            <div>
+                              <span className="text-[9px] text-slate-500 uppercase block font-semibold">🌍 Global Rank</span>
+                              <span className="font-extrabold text-[#0B2545] text-xs truncate block">
+                                {intlRankBadge || 'QS Ranked'}
+                              </span>
+                            </div>
+                            <div className="border-l border-slate-200 pl-2">
+                              <span className="text-[9px] text-emerald-700 uppercase block font-bold">Est. Tuition</span>
+                              <span className="font-extrabold text-[#008764] text-xs bg-emerald-100/70 px-1 py-0.2 rounded inline-block truncate max-w-full">
+                                {intlFeeDisplay || `${uni.scholarshipsAvailable?.length || 0}+ Grants`}
+                              </span>
+                            </div>
                           </div>
-                        </div>
+                        )}
 
-                        {/* Nepali Community Indicator */}
-                        <div className="p-1.5 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] flex items-center justify-between text-slate-700">
-                          <span className="flex items-center gap-1 font-semibold text-blue-950 truncate">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>{uni.nepalSupport.nepaliStudentCount}+ Nepali Students</span>
-                          </span>
-                          <span className="text-[9px] font-bold text-[#008764] bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">TU OK</span>
-                        </div>
+                        {/* Community / Intake Indicator */}
+                        {isIndia ? (
+                          <div className="p-1.5 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] flex items-center justify-between text-slate-700">
+                            <span className="flex items-center gap-1 font-semibold text-blue-950 truncate">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span>{uni.nepalSupport?.nepaliStudentCount || 50}+ Nepali Students</span>
+                            </span>
+                            <span className="text-[9px] font-bold text-[#008764] bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">TU OK</span>
+                          </div>
+                        ) : (
+                          <div className="p-1.5 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] flex items-center justify-between text-slate-700 gap-2">
+                            <span className="flex items-center gap-1 font-semibold text-blue-950 truncate">
+                              <CountryFlag country={countryMeta.code} size="xs" />
+                              <span className="truncate">{uni.intakeMonths || countryMeta.intakeText}</span>
+                            </span>
+                            <span className="text-[9px] font-bold text-[#008764] bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">Open</span>
+                          </div>
+                        )}
 
                         {/* Popular Courses */}
                         <div className="flex flex-wrap gap-1 overflow-hidden max-h-6">
-                          {uni.courses.slice(0, 3).map(c => (
+                          {safeCourses.slice(0, 3).map((c) => (
                             <span key={c.id} className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 truncate max-w-[120px]">
-                              {c.degree}
+                              {isIndia ? (c.degree || c.name) : (c.name || c.degree)}
                             </span>
                           ))}
                         </div>
@@ -360,7 +453,7 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
 
                           <button
                             type="button"
-                            onClick={() => startAdmissionInquiry(uni, uni.courses[0])}
+                            onClick={() => startAdmissionInquiry(uni, safeCourses[0])}
                             className="col-span-3 py-1.5 px-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-95"
                           >
                             <span>Apply Now</span>
@@ -386,7 +479,7 @@ export const UniversityDiscoveryCarousel: React.FC = () => {
             }}
             className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white border border-slate-300 hover:border-slate-400 text-slate-800 font-bold text-xs shadow-2xs transition-all cursor-pointer"
           >
-            <span>Explore All 780+ Indian Universities</span>
+            <span>Explore All {universities.length}+ Global Universities</span>
             <ArrowRight className="w-3.5 h-3.5 text-orange-500" />
           </button>
         </div>

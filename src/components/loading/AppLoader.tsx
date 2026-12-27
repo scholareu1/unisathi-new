@@ -220,7 +220,7 @@ export const AppLoader: React.FC<AppLoaderProps> = ({
 
       {/* Accessible Nepal & India Trust Line at Bottom */}
       <div className="absolute bottom-6 text-[11px] text-slate-500 flex items-center gap-1.5 font-medium">
-        <span>Nepal 🇳🇵 🤝 🇮🇳 India</span>
+        <span>Nepal 🇳🇵 🤝 🌍 Global Destinations</span>
         <span>•</span>
         <span>Verified Education Guidance</span>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Users,
   Phone,
@@ -9,11 +9,72 @@ import {
   Edit3,
   Trash2,
   Eye,
-  EyeOff
+  EyeOff,
+  Upload,
+  Loader2,
+  Image as ImageIcon
 } from 'lucide-react';
 import { SeniorMentor, University } from '../../../types/index.ts';
+import { useUniKhoj } from '../../../context/UniKhojContext.tsx';
 import { getAdminToStudentWhatsAppUrl, getStudentCallUrl } from '../../../config/business.ts';
-import { sanitizeSafeUrl } from '../../../utils/adminControlCenter.ts';
+import { getUserInitials } from '../../../utils/matching.ts';
+import {
+  sanitizeMentorAvatarUrl,
+  validateMentorPhotoFileMeta
+} from '../../../utils/mentorAvatar.ts';
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read selected image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+const MentorAvatarThumbnail: React.FC<{
+  src?: string | null;
+  name: string;
+  sizeClass?: string;
+  roundedClass?: string;
+  initialsClass?: string;
+  testId?: string;
+}> = ({
+  src,
+  name,
+  sizeClass = 'w-12 h-12',
+  roundedClass = 'rounded-full',
+  initialsClass = 'bg-slate-900 text-white text-xs',
+  testId
+}) => {
+  const [failed, setFailed] = useState(false);
+  const safeSrc = sanitizeMentorAvatarUrl(src);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [safeSrc]);
+
+  if (safeSrc && !failed) {
+    return (
+      <img
+        src={safeSrc}
+        alt={name || 'Mentor'}
+        data-testid={testId}
+        onError={() => setFailed(true)}
+        className={`${sizeClass} ${roundedClass} object-cover object-top border border-slate-200 bg-slate-100 shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      data-testid={testId}
+      className={`${sizeClass} ${roundedClass} ${initialsClass} font-bold flex items-center justify-center border border-slate-200 shrink-0`}
+    >
+      {getUserInitials(name)}
+    </div>
+  );
+};
 
 interface StudentConnectionsManagementProps {
   mentors: SeniorMentor[];
@@ -38,6 +99,7 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
   onDeleteMentor,
   canEdit
 }) => {
+  const { ensureOwnerSession } = useUniKhoj();
   const [activeSubTab, setActiveSubTab] = useState<'requests' | 'mentors'>('mentors');
   const [selectedAppt, setSelectedAppt] = useState<any | null>(null);
   const [mentorAssigned, setMentorAssigned] = useState('');
@@ -58,6 +120,10 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
   const [mentorLanguages, setMentorLanguages] = useState('');
   const [mentorAbout, setMentorAbout] = useState('');
   const [mentorVerified, setMentorVerified] = useState(true);
+  const [mentorAvatarUrl, setMentorAvatarUrl] = useState('');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleOpenAppt = (appt: any) => {
     setSelectedAppt(appt);
@@ -109,6 +175,10 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
     setMentorLanguages('');
     setMentorAbout('');
     setMentorVerified(true);
+    setMentorAvatarUrl('');
+    setAvatarUploadError(null);
+    setIsUploadingAvatar(false);
+    if (avatarFileInputRef.current) avatarFileInputRef.current.value = '';
     setIsMentorModalOpen(true);
   };
 
@@ -122,12 +192,79 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
     setMentorLanguages((m.languages || []).join(', '));
     setMentorAbout(m.about || '');
     setMentorVerified(m.verifiedBadge !== false);
+    setMentorAvatarUrl(sanitizeMentorAvatarUrl(m.avatarUrl ?? m.avatar_url));
+    setAvatarUploadError(null);
+    setIsUploadingAvatar(false);
+    if (avatarFileInputRef.current) avatarFileInputRef.current.value = '';
     setIsMentorModalOpen(true);
+  };
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const validation = validateMentorPhotoFileMeta({
+      name: file.name,
+      type: file.type,
+      size: file.size
+    });
+    if (!validation.ok) {
+      setAvatarUploadError(validation.error);
+      if (avatarFileInputRef.current) avatarFileInputRef.current.value = '';
+      return;
+    }
+
+    setAvatarUploadError(null);
+    setIsUploadingAvatar(true);
+    try {
+      const dataBase64 = await readFileAsBase64(file);
+      const token = await ensureOwnerSession();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/admin/mentors/upload', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          filename: file.name,
+          mimeType: validation.mimeType,
+          dataBase64
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data?.url) {
+        setMentorAvatarUrl(sanitizeMentorAvatarUrl(data.url));
+        setAvatarUploadError(null);
+      } else {
+        setAvatarUploadError(data?.error || 'Failed to upload photo. Please try again or paste a direct image URL.');
+      }
+    } catch {
+      setAvatarUploadError('Upload failed due to a network error. Please try again or paste an image URL.');
+    } finally {
+      setIsUploadingAvatar(false);
+      if (avatarFileInputRef.current) avatarFileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    setMentorAvatarUrl('');
+    setAvatarUploadError(null);
+    if (avatarFileInputRef.current) avatarFileInputRef.current.value = '';
   };
 
   const handleSaveMentorForm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploadingAvatar) return;
     if (!mentorName.trim() || !mentorUniversity.trim()) return;
+
+    const trimmedAvatar = mentorAvatarUrl.trim();
+    const safeAvatar = trimmedAvatar ? sanitizeMentorAvatarUrl(trimmedAvatar) : '';
+    if (trimmedAvatar && !safeAvatar) {
+      setAvatarUploadError('Please enter a valid http(s) image URL or upload a JPG, PNG, or WebP photo.');
+      return;
+    }
+
     const matchedUni = universities.find(
       (u) => u.name.trim().toLowerCase() === mentorUniversity.trim().toLowerCase()
     );
@@ -147,7 +284,8 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
         `uni-${mentorUniversity.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       course: mentorCourse.trim() || 'Undergraduate',
       yearOfStudy: mentorYear.trim() || 'Senior Student',
-      avatarUrl: editingMentor?.avatarUrl || '',
+      avatarUrl: safeAvatar,
+      avatar_url: safeAvatar || null,
       verifiedBadge: mentorVerified,
       isActive: editingMentor ? editingMentor.isActive !== false : true,
       languages: parsedLanguages.length > 0 ? parsedLanguages : ['Nepali', 'English'],
@@ -370,7 +508,6 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {mentors.map(m => {
             const isActive = m.isActive !== false;
-            const safeAvatar = sanitizeSafeUrl(m.avatarUrl);
             return (
             <div
               key={m.id}
@@ -381,17 +518,14 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    {safeAvatar ? (
-                      <img
-                        src={safeAvatar}
-                        alt={m.name}
-                        className="w-12 h-12 rounded-full object-cover border border-slate-200"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center border border-slate-200 shrink-0">
-                        {(m.name || 'US').slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                    <MentorAvatarThumbnail
+                      src={m.avatarUrl ?? m.avatar_url}
+                      name={m.name}
+                      sizeClass="w-12 h-12"
+                      roundedClass="rounded-full"
+                      initialsClass="bg-slate-900 text-white text-xs"
+                      testId={`admin-mentor-avatar-${m.id}`}
+                    />
                     <div>
                       <h3 className="font-bold text-slate-900 text-sm">{m.name}</h3>
                       <p className="text-xs text-slate-500 flex items-center gap-1">
@@ -478,7 +612,7 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveMentorForm}
-            className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4 text-xs"
+            className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-200">
               <h3 className="text-base font-bold text-slate-900">
@@ -491,6 +625,98 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Student Profile Photo Control */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <label className="block font-semibold text-slate-700">
+                Student Profile Photo
+              </label>
+              <div className="flex items-center gap-3.5">
+                <MentorAvatarThumbnail
+                  src={mentorAvatarUrl}
+                  name={mentorName || editingMentor?.name || 'US'}
+                  sizeClass="w-14 h-14"
+                  roundedClass="rounded-xl"
+                  initialsClass="bg-gradient-to-br from-[#0B2545] to-[#1E3A8A] text-white text-sm"
+                  testId="admin-mentor-photo-preview"
+                />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={avatarFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      data-testid="admin-mentor-photo-input"
+                      onChange={handleAvatarFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      data-testid="admin-mentor-photo-upload-btn"
+                      disabled={isUploadingAvatar}
+                      onClick={() => avatarFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B2545] hover:bg-[#1E3A8A] disabled:opacity-60 text-white font-semibold transition-colors cursor-pointer"
+                    >
+                      {isUploadingAvatar ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUploadingAvatar
+                          ? 'Uploading...'
+                          : mentorAvatarUrl.trim()
+                            ? 'Change Photo'
+                            : 'Upload Photo'}
+                      </span>
+                    </button>
+
+                    {mentorAvatarUrl.trim() && (
+                      <button
+                        type="button"
+                        data-testid="admin-mentor-photo-remove-btn"
+                        disabled={isUploadingAvatar}
+                        onClick={handleRemoveAvatar}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 font-semibold transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Photo</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    JPG, PNG, or WebP • Max 5 MB. Falls back to initials badge when empty.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mb-1">
+                  <ImageIcon className="w-3 h-3 text-slate-400" />
+                  <span>Or paste Image URL (optional)</span>
+                </label>
+                <input
+                  type="text"
+                  data-testid="admin-mentor-photo-url-input"
+                  value={mentorAvatarUrl}
+                  onChange={(e) => {
+                    setMentorAvatarUrl(e.target.value);
+                    if (avatarUploadError) setAvatarUploadError(null);
+                  }}
+                  placeholder="https://example.com/mentor-photo.jpg"
+                  className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900 font-mono text-[11px]"
+                />
+              </div>
+
+              {avatarUploadError && (
+                <p
+                  data-testid="admin-mentor-photo-error"
+                  className="text-[11px] font-semibold text-rose-600"
+                >
+                  {avatarUploadError}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -598,7 +824,8 @@ export const StudentConnectionsManagement: React.FC<StudentConnectionsManagement
               <button
                 type="submit"
                 data-testid="admin-mentor-save-btn"
-                className="px-4 py-2 font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-lg shadow-xs cursor-pointer"
+                disabled={isUploadingAvatar}
+                className="px-4 py-2 font-bold bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white rounded-lg shadow-xs cursor-pointer"
               >
                 {editingMentor ? 'Save Mentor Changes' : 'Publish Senior Mentor'}
               </button>

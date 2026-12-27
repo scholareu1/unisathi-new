@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Trash2,
   Eye,
+  BarChart3,
   Sparkles,
   CheckSquare,
   Square,
@@ -42,6 +43,7 @@ interface LeadManagementProps {
   activityEvents?: StudentActivityLogEntry[];
   crmAnalytics?: OverallCrmAnalyticsSummary | null;
   onSelectLead: (lead: StudentMasterProfile) => void;
+  onViewAnalytics?: (lead: StudentMasterProfile) => void;
   onInlineUpdateLead: (
     leadId: string,
     patch: {
@@ -98,6 +100,7 @@ export const LeadManagement: React.FC<LeadManagementProps> = ({
   activityEvents = [],
   crmAnalytics,
   onSelectLead,
+  onViewAnalytics,
   onInlineUpdateLead,
   onOpenNewLeadModal,
   onExportCsv,
@@ -831,6 +834,16 @@ export const LeadManagement: React.FC<LeadManagementProps> = ({
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
+                          {onViewAnalytics && (
+                            <button
+                              type="button"
+                              onClick={() => onViewAnalytics(lead)}
+                              className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 transition-colors"
+                              title="View Analytics"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {canDelete && hasRealLead && (
                             <button
                               type="button"

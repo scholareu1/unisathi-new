@@ -51,7 +51,7 @@ I can help you with:
 • Tribhuvan University (TU) equivalence & Indo-Nepal treaty guidelines
 • Hostel food (dal-bhat-tarkari availability) and campus safety
 
-What degree or Indian state are you considering for 2026?`;
+What degree or Indian state are you considering for 2027?`;
 
   const quickQuestions = [
     'How does COMPEX scholarship work for Nepali students?',
@@ -121,7 +121,7 @@ Under the **1950 Indo-Nepal Treaty of Peace and Friendship**:
 
 All universities listed on UniKhoj are recognized by UGC (University Grants Commission) and AICTE / INC / PCI.
 • After completing your degree in India, you submit your official transcripts, degree certificate, and migration certificate to the **TU Curriculum Development Centre (CDC) at Kirtipur**.
-• Because the universities we partner with are NAAC-accredited and AIU-recognized, Nepali students receive 100% smooth degree equivalence for government jobs (Lok Sewa Aayog) and higher studies in Nepal.`,
+• Because the universities we partner with are NAAC-accredited and AIU-recognized, Nepali students receive smooth degree equivalence for government jobs (Lok Sewa Aayog) and higher studies in Nepal.`,
         links: [{ label: 'Explore Verified Universities', tab: 'universities' }]
       };
     }
@@ -292,7 +292,7 @@ Would you like to run **UniMatch** to find exact percentage matches, or start a 
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-orange-600 shrink-0" />
             <span className="font-semibold">
-              100% Free Consultation for Nepali Students (No Agency Commission)
+              Free Consultation for Nepali Students (No Agency Commission)
             </span>
           </div>
           <span className="text-[11px] text-orange-700 font-bold hidden sm:inline">

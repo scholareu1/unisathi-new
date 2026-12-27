@@ -34,19 +34,19 @@ interface CarouselSlide {
 
 const CAROUSEL_SLIDES: CarouselSlide[] = [
   {
-    id: 'slide-saarc-2026',
-    badge: 'ADMISSIONS OPEN 2026',
+    id: 'slide-saarc-2027',
+    badge: 'ADMISSIONS OPEN 2027',
     badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
     title: 'Direct SAARC Quota Admissions in',
-    highlightText: 'Top NAAC A++ Indian Universities',
-    description: 'No Indian entrance exam required. Secure seats based directly on Class 12 NEB marks with complete Tribhuvan University (TU) equivalence assistance.',
+    highlightText: 'Top Accredited Global Universities',
+    description: 'Secure seats at verified global universities based on Class 12 NEB marks with complete equivalence assistance.',
     primaryCtaText: 'Explore Verified Universities',
     primaryCtaTab: 'universities',
     secondaryCtaText: 'Compare Colleges',
     secondaryCtaTab: 'compare',
     bgGradient: 'from-[#0B2545] via-[#122B4A] to-[#0B2545]',
     statBadgeTop: '🇳🇵 5,000+ Nepali Students',
-    statBadgeBottom: '100% TU Equivalence Approved',
+    statBadgeBottom: 'TU Equivalence Eligible',
     imageUrl: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1000&auto=format&fit=crop&q=80',
     accentColor: '#00D09C'
   },
@@ -56,7 +56,7 @@ const CAROUSEL_SLIDES: CarouselSlide[] = [
     badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
     title: 'COMPEX & ICCR Embassy Schemes',
     highlightText: 'Zero Tuition + Living Allowances',
-    description: 'Access official 2026 exam syllabus, test patterns, and institutional merit waivers up to 100% across B.Tech, Nursing, BBA, and BCA programs.',
+    description: 'Access official 2027 exam syllabus, test patterns, and institutional merit waivers up to 100% across B.Tech, Nursing, BBA, and BCA programs.',
     primaryCtaText: 'Check Scholarships & Deadlines',
     primaryCtaTab: 'scholarships',
     secondaryCtaText: 'Download 50+ Guide',
@@ -68,12 +68,12 @@ const CAROUSEL_SLIDES: CarouselSlide[] = [
     accentColor: '#F97316'
   },
   {
-    id: 'slide-placements-2026',
+    id: 'slide-placements-2027',
     badge: 'HIGHEST PLACEMENT RECORDS',
     badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
     title: 'Global Offers Up to ₹1.70 Cr &',
     highlightText: 'Domestic Packages at ₹54.75 LPA',
-    description: 'Amazon, Microsoft, and Intel hire international students directly on campus. Under the 1950 Treaty, Nepali citizens have equal corporate placement rights in India.',
+    description: 'Amazon, Microsoft, and Intel hire international students directly on campus with strong global career placement pathways.',
     primaryCtaText: 'Compare Placement Records',
     primaryCtaTab: 'compare',
     secondaryCtaText: 'Connect with Seniors',
@@ -90,7 +90,7 @@ const CAROUSEL_SLIDES: CarouselSlide[] = [
     badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
     title: 'Find Your Best-Fit University in',
     highlightText: 'Under 2 Minutes With AI Match',
-    description: 'Tell us your Class 12 stream, NEB percentage, and budget. Our smart algorithm matches you with verified Indian universities with zero agent fees.',
+    description: 'Tell us your Class 12 stream, NEB percentage, and budget. Our smart algorithm matches you with verified Global universities with zero agent fees.',
     primaryCtaText: 'Start Free AI Match',
     primaryCtaTab: 'unimatch',
     secondaryCtaText: 'Ask UniKhoj AI',
@@ -191,7 +191,7 @@ export const FlipkartHeroCarousel: React.FC<FlipkartHeroCarouselProps> = ({
               </span>
               <span className="flex items-center gap-1 text-slate-200 text-[11px]">
                 <Clock className="w-3 h-3 text-emerald-400" />
-                <span>Updated for 2026 Session</span>
+                <span>Updated for 2027 Session</span>
               </span>
             </div>
 
@@ -252,7 +252,7 @@ export const FlipkartHeroCarousel: React.FC<FlipkartHeroCarouselProps> = ({
               </span>
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-                <span>Verified Direct Indian Admissions</span>
+                <span>Verified Direct Global Admissions</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-amber-400" />

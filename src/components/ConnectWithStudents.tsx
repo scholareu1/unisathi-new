@@ -21,6 +21,7 @@ import { useUniKhoj } from '../context/UniKhojContext.tsx';
 import { GLOBAL_TAB_RESET_EVENT } from '../utils/navigationReset.ts';
 import { SeniorMentor, QuestionAnswer } from '../types/index.ts';
 import { formatMentorCountryOnly, getUserInitials } from '../utils/matching.ts';
+import { sanitizeMentorAvatarUrl } from '../utils/mentorAvatar.ts';
 import { studentConnectService } from '../services/supabaseService.ts';
 import {
   sanitizeNepalPhoneInput,
@@ -36,6 +37,11 @@ interface MentorCardProps {
 
 const MentorCard = React.memo<MentorCardProps>(({ mentor, onConnect, onReport }) => {
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const safeAvatarUrl = sanitizeMentorAvatarUrl(mentor.avatarUrl ?? mentor.avatar_url);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [safeAvatarUrl]);
 
   return (
     <div
@@ -46,14 +52,14 @@ const MentorCard = React.memo<MentorCardProps>(({ mentor, onConnect, onReport })
         {/* Top Area: Avatar with Online Status Dot + Name + Hometown & Language Pills */}
         <div className="flex items-start gap-2.5">
           <div className="relative shrink-0">
-            {mentor.avatarUrl && !avatarFailed ? (
+            {safeAvatarUrl && !avatarFailed ? (
               <img
-                src={mentor.avatarUrl}
+                src={safeAvatarUrl}
                 alt={mentor.name}
                 loading="lazy"
                 decoding="async"
                 onError={() => setAvatarFailed(true)}
-                className="w-11 h-11 rounded-xl object-cover border border-slate-200"
+                className="w-11 h-11 rounded-xl object-cover object-top border border-slate-200 bg-slate-100"
               />
             ) : (
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0B2545] to-[#1E3A8A] text-white font-extrabold text-xs flex items-center justify-center border border-slate-200">
@@ -177,7 +183,16 @@ export const ConnectWithStudents: React.FC = () => {
   const [chatSent, setChatSent] = useState(false);
   const [chatLeadId, setChatLeadId] = useState('');
   const [chatError, setChatError] = useState('');
+  const [modalAvatarFailed, setModalAvatarFailed] = useState(false);
   const [liveConnectRequests, setLiveConnectRequests] = useState<any[]>([]);
+
+  const activeMentorAvatarUrl = activeMentorForChat
+    ? sanitizeMentorAvatarUrl(activeMentorForChat.avatarUrl ?? activeMentorForChat.avatar_url)
+    : '';
+
+  useEffect(() => {
+    setModalAvatarFailed(false);
+  }, [activeMentorForChat?.id, activeMentorAvatarUrl]);
 
   // Universal Pop-to-Root: close Ask & Mentor Connect modals on tab reset
   useEffect(() => {
@@ -364,11 +379,11 @@ export const ConnectWithStudents: React.FC = () => {
         </div>
 
         <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight text-white mt-1.5">
-          Real Guidance from Nepali Seniors in India
+          Real Guidance from Nepali Seniors Worldwide
         </h1>
 
         <p className="text-slate-300 text-[11px] sm:text-xs mt-0.5 leading-snug line-clamp-2 sm:line-clamp-1">
-          Connect with verified seniors from Pokhara, Kathmandu, Chitwan &amp; Birgunj studying at top Indian universities.
+          Connect with verified seniors from Pokhara, Kathmandu, Chitwan &amp; Birgunj studying at top Global universities.
         </p>
       </div>
 
@@ -667,7 +682,7 @@ export const ConnectWithStudents: React.FC = () => {
                   rows={3}
                   value={newQuestionText}
                   onChange={(e) => setNewQuestionText(e.target.value)}
-                  placeholder="e.g. How is the Nepali food mess in VIT? Can we open an Indian bank account using citizenship?"
+                  placeholder="e.g. How are hostels and student life on campus? How do international students open a bank account?"
                   className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:border-blue-600 focus:outline-hidden"
                 />
               </div>
@@ -768,11 +783,12 @@ export const ConnectWithStudents: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-3 min-w-0">
-                {activeMentorForChat.avatarUrl?.trim() ? (
+                {activeMentorAvatarUrl && !modalAvatarFailed ? (
                   <img
-                    src={activeMentorForChat.avatarUrl}
+                    src={activeMentorAvatarUrl}
                     alt={activeMentorForChat.name}
-                    className="w-10 h-10 rounded-xl object-cover border border-white/30 shrink-0"
+                    onError={() => setModalAvatarFailed(true)}
+                    className="w-10 h-10 rounded-xl object-cover object-top border border-white/30 bg-white/10 shrink-0"
                   />
                 ) : (
                   <div className="w-10 h-10 rounded-xl bg-white/15 text-white font-extrabold text-xs flex items-center justify-center border border-white/30 shrink-0">

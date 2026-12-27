@@ -40,7 +40,7 @@ import {
   onlineAdmissionService,
   type OnlineAdmissionApplicationPayload
 } from '../services/supabaseService.ts';
-import { shareWithNativeOrClipboard } from '../utils/matching.ts';
+import { shareWithNativeOrClipboard, copyTextToClipboardSafe } from '../utils/matching.ts';
 import { sanitizeUserFacingError, sanitizeUserFacingText } from '../utils/errorSanitizer.ts';
 import { CompactAdmissionDrawer } from './admission/CompactAdmissionDrawer.tsx';
 import {
@@ -390,13 +390,7 @@ export const AdmissionAssistanceView: React.FC<AdmissionAssistanceViewProps> = (
   };
 
   const handleCopyTrackingId = async (trackingId: string) => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(trackingId);
-      }
-    } catch {
-      // ignore clipboard permissions error in sandbox
-    }
+    await copyTextToClipboardSafe(trackingId);
     setCopiedTrackingId(trackingId);
     setTrackerShareToast(`Copied Tracking ID: ${trackingId}`);
     setTimeout(() => {
@@ -546,7 +540,7 @@ export const AdmissionAssistanceView: React.FC<AdmissionAssistanceViewProps> = (
     const shareUrl = `${origin}/admission`;
     const shareText = topApp
       ? `UniKhoj Admission Tracker (${topApp.id}): ${topApp.selectedUniversityName} — ${topApp.selectedCourseName} | Status: ${topApp.status}`
-      : 'Track your live Indian University Admission status on UniKhoj.';
+      : 'Track your live Global University Admission status on UniKhoj.';
     await shareWithNativeOrClipboard({
       title: 'UniKhoj Online Admission Tracker',
       text: shareText,

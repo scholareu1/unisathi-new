@@ -177,6 +177,7 @@ describe('auth flow: multi-account isolation, password integrity, duplicate bloc
     const base = {
       fullName: 'Aayush Adhikari',
       email: 'aayush@gmail.com',
+      phone: '9841234567',
       city: 'Kathmandu',
       qualification: 'NEB +2 Science (PCM / PCB)',
       targetCourse: 'B.Tech Computer Science & Engineering (AI/ML)',
@@ -185,6 +186,23 @@ describe('auth flow: multi-account isolation, password integrity, duplicate bloc
     };
 
     assert.equal(validateSignUpFormFields(base).isValid, true);
+    assert.equal(validateSignUpFormFields({ ...base, phone: '+977 9841234567' }).isValid, true);
+    assert.match(
+      validateSignUpFormFields({ ...base, phone: '' }).errorMessage || '',
+      /required/i
+    );
+    assert.match(
+      validateSignUpFormFields({ ...base, phone: '   ' }).errorMessage || '',
+      /required/i
+    );
+    assert.match(
+      validateSignUpFormFields({ ...base, phone: '+977' }).errorMessage || '',
+      /required/i
+    );
+    assert.match(
+      validateSignUpFormFields({ ...base, phone: '12345' }).errorMessage || '',
+      /valid phone number/i
+    );
     assert.equal(validateSignUpFormFields({ ...base, fullName: ' ' }).isValid, false);
     assert.equal(validateSignUpFormFields({ ...base, email: 'bad@' }).isValid, false);
     assert.equal(validateSignUpFormFields({ ...base, password: '' }).isValid, false);

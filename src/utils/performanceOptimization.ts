@@ -31,6 +31,7 @@ export interface UniversityPaginationParams {
   type?: string;
   maxBudgetINR?: number;
   hasNepaliCommunity?: boolean;
+  featured?: boolean;
   sortBy?: 'nirf-asc' | 'ranking' | 'priority' | 'fee-asc' | 'fee-desc' | 'name-asc' | 'name' | string;
 }
 
@@ -213,7 +214,11 @@ export function paginateAndFilterUniversities(
   // Default page size is 15 (within the 10-20 per page specification), clamped safely to 1..50
   const limit = Math.min(50, Math.max(1, Math.floor(rawLimit)));
 
-  const filtered = filterUniversities(universities, {
+  const sourceList = params.featured
+    ? universities.filter((u) => Boolean(u && (u.isFeatured === true || (u as any).is_featured === true)))
+    : universities;
+
+  const filtered = filterUniversities(sourceList, {
     search: params.search,
     state: params.state,
     stream: params.stream,

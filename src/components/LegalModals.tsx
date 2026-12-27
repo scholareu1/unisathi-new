@@ -321,10 +321,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({ type, onClose }) => {
                 </p>
               </div>
               <p>
-                <strong>No Guaranteed Admission:</strong> Submitting an inquiry on UniKhoj facilitates pre-admission review and document counseling. It is strictly distinct from an official enrollment or admission confirmed by an Indian university registrar.
+                <strong>No Guaranteed Admission:</strong> Submitting an inquiry on UniKhoj facilitates pre-admission review and document counseling. It is strictly distinct from an official enrollment or admission confirmed by a Global university registrar.
               </p>
               <p>
-                <strong>No Guaranteed Scholarships or Employment:</strong> UniKhoj displays verified public criteria for Indian Embassy (COMPEX/ICCR) and university merit waivers. Meeting stated criteria does not guarantee award selection, which remains the sole prerogative of the awarding institution or government body.
+                <strong>No Guaranteed Scholarships or Employment:</strong> UniKhoj displays verified public criteria for Global, Embassy (COMPEX/ICCR), and university merit waivers. Meeting stated criteria does not guarantee award selection, which remains the sole prerogative of the awarding institution or government body.
               </p>
             </>
           )}
@@ -558,7 +558,7 @@ const ContactModalContent: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full p-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-blue-600 focus:outline-hidden"
               >
-                <option value="University Admission">University Admission 2026</option>
+                <option value="University Admission">University Admission 2027</option>
                 <option value="Scholarship Assistance">Scholarship Assistance (COMPEX/ICCR)</option>
                 <option value="UniMatch Profile Guidance">UniMatch Profile Guidance</option>
                 <option value="Hostel & Living Guidance">Hostel & Living Expense Advice</option>

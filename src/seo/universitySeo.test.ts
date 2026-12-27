@@ -15,6 +15,10 @@ import {
   generateUniversityJsonLd,
   generateUniversityFaqJsonLd,
   generateScholarshipFaqJsonLd,
+  generateBreadcrumbJsonLd,
+  generateDirectoryItemListJsonLd,
+  safeJsonLdStringify,
+  BREADCRUMB_JSONLD_SCRIPT_ID,
   buildUniversitySsrGeoHtmlSnapshot,
   injectSeoIntoHtmlTemplate
 } from './universitySeo.ts';
@@ -24,9 +28,11 @@ import {
   renderRobotsTxt,
   AI_ANSWER_ENGINE_BOTS,
   resolveLegacyRedirectUrl,
+  resolveCanonicalHostRedirect,
+  normalizeCanonicalOrigin,
   getHamburgerStaggerDelays
 } from './robots.ts';
-import { renderLlmsTxt } from './llmsTxt.ts';
+import { renderLlmsTxt, renderLlmsFullTxt } from './llmsTxt.ts';
 import type { University, Scholarship } from '../types/index.ts';
 
 const SAMPLE_UNIVERSITY: University = {
@@ -299,5 +305,130 @@ test('5. Legacy URL 301 Redirects, Googlebot/Bingbot Access & Hamburger 40ms Fol
   const closedDelays = getHamburgerStaggerDelays(9, false, 40);
   assert.deepEqual(closedDelays, [0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
+
+test('6. International University SEO, BreadcrumbList, ItemList, Nepal hreflang/geo, safe JSON-LD escaping & /llms-full.txt', () => {
+  const mit: University = {
+    ...SAMPLE_UNIVERSITY,
+    id: 'intl-us-mit',
+    name: 'Massachusetts Institute of Technology',
+    shortName: 'MIT',
+    aliases: ['MIT Cambridge'],
+    slug: 'massachusetts-institute-of-technology',
+    city: 'Cambridge',
+    state: 'Massachusetts',
+    country: 'USA',
+    countryCode: 'US',
+    rankingType: 'QS',
+    rankingValue: '#1',
+    nirfRanking: undefined,
+    naacGrade: 'Unaccredited',
+    yearlyFeeMin: 60000,
+    yearlyFeeMax: 64000,
+    yearlyFeeDisplay: '$60,000 - $64,000 / yr',
+    overview: 'Global research university in Cambridge, Massachusetts. Test </script><script>alert(1)</script> safety.',
+    courses: [
+      {
+        id: 'mit-cs',
+        name: 'B.S. Computer Science',
+        degree: 'B.S.',
+        stream: 'Engineering & Tech',
+        duration: '4 Years',
+        annualTuitionINR: 0,
+        annualTuitionUSD: 62000,
+        eligibility: 'NEB +2 / A-Levels with strong Math & SAT/English proficiency',
+        minPercentageNEB: 85,
+        scholarshipUpTo: 'Need-based financial aid'
+      }
+    ],
+    scholarshipsAvailable: ['Need-based financial aid up to 100%']
+  };
+
+  const meta = generateMetadata({ university: mit, baseOrigin: 'https://unikhoj.com' });
+  assert.ok(meta.title.includes('Massachusetts Institute of Technology (MIT)'));
+  assert.ok(!meta.title.includes('SAARC'));
+  assert.ok(meta.description.includes('United States'));
+  assert.equal(meta.openGraph.locale, 'en_NP');
+  assert.ok(meta.keywords.some((k) => k.includes('MIT admission from Nepal')));
+
+  const jsonLd = generateUniversityJsonLd(mit, 'https://unikhoj.com');
+  assert.equal(jsonLd.address.addressCountry, 'US');
+  assert.equal(jsonLd.currenciesAccepted, 'USD');
+  assert.equal(jsonLd.makesOffer.priceCurrency, 'USD');
+  assert.equal(jsonLd.makesOffer.eligibleRegion.name, 'Nepal');
+  assert.equal(jsonLd.hasOfferCatalog.itemListElement[0].offers.priceCurrency, 'USD');
+  assert.equal(jsonLd.hasOfferCatalog.itemListElement[0].offers.price, '62000');
+  assert.ok(Array.isArray(jsonLd.alternateName) && jsonLd.alternateName.includes('MIT'));
+
+  const faqJsonLd = generateUniversityFaqJsonLd(mit);
+  assert.ok(faqJsonLd.mainEntity.some((q) => q.name.includes('student visa and MoEST NOC')));
+  assert.ok(!faqJsonLd.mainEntity.some((q) => q.name.includes('SAARC quota')));
+
+  const breadcrumb = generateBreadcrumbJsonLd([
+    { name: 'Home', url: 'https://unikhoj.com/' },
+    { name: 'Universities', url: 'https://unikhoj.com/universities' },
+    { name: mit.name, url: meta.canonicalUrl }
+  ]);
+  assert.equal(breadcrumb['@type'], 'BreadcrumbList');
+  assert.equal(breadcrumb.itemListElement.length, 3);
+
+  const itemList = generateDirectoryItemListJsonLd([SAMPLE_UNIVERSITY, mit], 'https://unikhoj.com', 10);
+  assert.equal(itemList['@type'], 'ItemList');
+  assert.equal(itemList.numberOfItems, 2);
+  assert.equal(itemList.itemListElement.length, 2);
+
+  const escaped = safeJsonLdStringify({ note: '</script><script>x' });
+  assert.ok(!escaped.includes('</script>'));
+  assert.ok(escaped.includes('\\u003c/script\\u003e'));
+
+  const ssrSnapshot = buildUniversitySsrGeoHtmlSnapshot(mit);
+  assert.ok(ssrSnapshot.includes('United States'));
+  assert.ok(!ssrSnapshot.includes('SAARC Scholarship'));
+
+  const baseHtml = `<!doctype html><html lang="en-NP"><head><title>Default</title><meta name="description" content="Default" /><meta property="og:title" content="Default" /><meta property="og:description" content="Default" /></head><body><div id="root"></div></body></html>`;
+  const injected = injectSeoIntoHtmlTemplate(baseHtml, meta, jsonLd, faqJsonLd, ssrSnapshot, [
+    { id: BREADCRUMB_JSONLD_SCRIPT_ID, data: breadcrumb }
+  ]);
+  assert.ok(injected.includes('hreflang="en-NP"'));
+  assert.ok(injected.includes('content="NP"'));
+  assert.ok(injected.includes('og:locale" content="en_NP"'));
+  assert.ok(injected.includes('id="unikhoj-breadcrumb-jsonld"'));
+  assert.ok(!injected.includes('alert(1)</script>'));
+
+  const fullLlms = renderLlmsFullTxt('https://unikhoj.com', [SAMPLE_UNIVERSITY, mit], [SAMPLE_SCHOLARSHIP]);
+  assert.ok(fullLlms.includes('Graphic Era Hill University'));
+  assert.ok(fullLlms.includes('Massachusetts Institute of Technology'));
+  assert.ok(fullLlms.includes('COMPEX Scholarship Scheme'));
+});
+
+test('7. Canonical host unification redirects www.unikhoj.com and http://unikhoj.com to https://unikhoj.com safely', () => {
+  assert.equal(
+    resolveCanonicalHostRedirect('www.unikhoj.com', 'https', '/'),
+    'https://unikhoj.com/'
+  );
+  assert.equal(
+    resolveCanonicalHostRedirect('www.unikhoj.com', 'http', '/universities?country=US'),
+    'https://unikhoj.com/universities?country=US'
+  );
+  assert.equal(
+    resolveCanonicalHostRedirect('unikhoj.com', 'http', '/scholarships'),
+    'https://unikhoj.com/scholarships'
+  );
+  assert.equal(
+    resolveCanonicalHostRedirect('www.unikhoj.com:443', 'https', '//evil.com/phish'),
+    'https://unikhoj.com/evil.com/phish'
+  );
+  assert.equal(resolveCanonicalHostRedirect('unikhoj.com', 'https', '/'), null);
+  assert.equal(resolveCanonicalHostRedirect('localhost:3000', 'http', '/'), null);
+  assert.equal(resolveCanonicalHostRedirect('preview.asia-southeast1.run.app', 'https', '/'), null);
+
+  assert.equal(normalizeCanonicalOrigin('https://www.unikhoj.com/'), 'https://unikhoj.com');
+  assert.equal(normalizeCanonicalOrigin('http://www.unikhoj.com'), 'https://unikhoj.com');
+  assert.equal(normalizeCanonicalOrigin('http://unikhoj.com/'), 'https://unikhoj.com');
+  assert.equal(
+    normalizeCanonicalOrigin('https://ais-dev-example.run.app/'),
+    'https://ais-dev-example.run.app'
+  );
+});
+
 
 

@@ -37,12 +37,16 @@ import {
   getNepalPhoneMaxLength,
   validateNepalPhone
 } from '../utils/phoneValidation.ts';
+import { copyTextToClipboardSafe } from '../utils/matching.ts';
 
 interface AdmissionInquiryModalProps {
   isOpen: boolean;
   onClose: () => void;
   mode?: 'admission' | 'free_advice';
   targetUniversity?: string;
+  targetUniversityId?: string;
+  targetCountryCode?: string;
+  targetCountryName?: string;
   targetCourse?: string;
   sourceFeature?: string;
 }
@@ -64,6 +68,9 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
   onClose,
   mode = 'admission',
   targetUniversity = 'General University Admission',
+  targetUniversityId,
+  targetCountryCode,
+  targetCountryName,
   targetCourse = '',
   sourceFeature = 'Explore Universities'
 }) => {
@@ -132,14 +139,10 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
   if (!isOpen || typeof document === 'undefined') return null;
 
   const handleCopyTicketId = async (ticketId: string) => {
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`#${ticketId}`);
-        setTicketCopied(true);
-        setTimeout(() => setTicketCopied(false), 2000);
-      }
-    } catch {
-      // Clipboard unavailable in restricted context
+    const copied = await copyTextToClipboardSafe(`#${ticketId}`);
+    if (copied) {
+      setTicketCopied(true);
+      setTimeout(() => setTicketCopied(false), 2000);
     }
   };
 
@@ -246,9 +249,26 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
       const targetCourseName = course.trim() || 'General Undergraduate/Postgraduate';
       const parsedMarks = parseFloat(percentageGpa.replace(/[^0-9.]/g, '')) || 76.5;
 
+      const matchedTargetUni = universities.find(
+        (u) =>
+          (targetUniversityId && u.id === targetUniversityId) ||
+          u.name.toLowerCase() === targetUniName.toLowerCase()
+      );
+      const resolvedUniId = targetUniversityId || matchedTargetUni?.id || undefined;
+      const resolvedCountryCode =
+        targetCountryCode || matchedTargetUni?.countryCode || 'IN';
+      const resolvedCountryName =
+        targetCountryName ||
+        matchedTargetUni?.countryName ||
+        matchedTargetUni?.country ||
+        'India';
+
       const [supaAdmission, result] = await Promise.all([
         onlineAdmissionService.submitOnlineAdmission({
           target_university: targetUniName,
+          university_id: resolvedUniId,
+          country_code: resolvedCountryCode,
+          country_name: resolvedCountryName,
           target_program: targetCourseName,
           full_name: fullName.trim(),
           email: ownerEmail,
@@ -270,6 +290,9 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
           percentage_gpa: percentageGpa.trim() || 'N/A',
           target_course: targetCourseName,
           target_university: targetUniName,
+          university_id: resolvedUniId,
+          country_code: resolvedCountryCode,
+          country_name: resolvedCountryName,
           source_page: normalizedSource,
           source_feature: sourceFeature,
           message: message.trim() || 'Direct inquiry submitted via UniKhoj portal.',
@@ -290,6 +313,9 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
         studentEmail: ownerEmail,
         studentPhone: phone.trim(),
         targetUniversityName: targetUniName,
+        targetUniversityId: resolvedUniId,
+        countryCode: resolvedCountryCode,
+        countryName: resolvedCountryName,
         targetCourseName: targetCourseName,
         marksPercentage: parsedMarks,
         universities
@@ -309,6 +335,9 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
         phone: phone.trim(),
         inquiryCategory: 'University Admission',
         interestedUniversity: targetUniName,
+        interestedUniversityId: resolvedUniId,
+        countryCode: resolvedCountryCode,
+        countryName: resolvedCountryName,
         course: targetCourseName,
         academicDetails: {
           marksPercentage: Number(percentageGpa) || undefined,
@@ -412,7 +441,7 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
 
           <p className="text-[11px] opacity-90 text-slate-100 mt-0.5 truncate">
             {isFreeAdviceMode ? (
-              <>Get tailored Indian university &amp; scholarship counseling • Zero service charge</>
+              <>Get tailored Global university &amp; scholarship counseling • Zero service charge</>
             ) : (
               <>
                 Target: <strong className="text-white">{university}</strong> • Zero service charge
@@ -767,7 +796,7 @@ export const AdmissionInquiryModal: React.FC<AdmissionInquiryModalProps> = ({
                     }
                   }}
                   required
-                  placeholder="e.g. B.Tech CSE / VIT Vellore / India"
+                  placeholder="e.g. Computer Science / Global University / Destination"
                   className={`w-full h-9 px-3 text-xs bg-slate-50/90 border rounded-lg focus:ring-2 focus:ring-teal-500 focus:bg-white outline-hidden transition-all ${
                     fieldErrors.preferredProgramOrDestination ? 'border-rose-400' : 'border-slate-200'
                   }`}
